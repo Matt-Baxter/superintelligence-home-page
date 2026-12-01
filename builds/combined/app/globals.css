@@ -371,12 +371,6 @@ a:hover {
   white-space: nowrap;
 }
 
-@media (min-width: 92rem) {
-  .site-submark {
-    display: inline-block;
-  }
-}
-
 .nav-actions {
   grid-column: 2;
   grid-row: 1;
@@ -410,8 +404,12 @@ a:hover {
   min-width: 0;
 }
 
-@media (min-width: 68rem) {
+/* One-row header only where the logo, all tabs and the account buttons fit side by side
+   (about 1,290px when signed in). Narrower screens keep the two-row layout above.
+   The "Research Index" submark stays hidden: there is never room for it in one row. */
+@media (min-width: 84rem) {
   .site-header-inner {
+    max-width: 84rem;
     grid-template-columns: auto minmax(0, 1fr) auto;
     padding-top: 0;
     padding-bottom: 0;
@@ -424,7 +422,8 @@ a:hover {
     border-top: 0;
     padding-top: 0;
     align-self: stretch;
-    justify-content: center;
+    /* "safe": if the tabs ever overflow, they spill right instead of over the logo */
+    justify-content: safe center;
     flex-wrap: nowrap;
     gap: 0 clamp(0.65rem, 1.15vw, 1.05rem);
   }
@@ -449,7 +448,7 @@ a:hover {
   transition: color 120ms ease, border-color 120ms ease;
 }
 
-@media (min-width: 68rem) {
+@media (min-width: 84rem) {
   .nav-link {
     height: 100%;
     padding: 0;
