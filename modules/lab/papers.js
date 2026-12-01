@@ -10,6 +10,10 @@
 //   roleplay-rsi             "Recursive Self-Improvement for Long-Horizon Role-Playing Dialogue" (arXiv 2611.07469): an
 //                            updater repairs a character's artifacts after bad replies and, one level up, refines its
 //                            own repair rules from how those repairs turned out, within a bound on edits per round.
+//   drift-monitor            "Proactive Monitoring and Mitigation of Reward Hacking in Recursively Improving AI via
+//                            Representational Effective Theory" (arXiv 2611.37159): a monitor learns a few macrostates
+//                            and their step-to-step dynamics from an early checkpoint's hidden states, with no hacking
+//                            labels, and is left unchanged when a later checkpoint hacks more often.
 function rng(seed = 1) { let a = seed >>> 0; return () => { a |= 0; a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
 const gauss = (r) => { const u = Math.max(1e-12, r()), v = r(); return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v); };
 const round = (x, d = 3) => Math.round(x * 10 ** d) / 10 ** d;
@@ -116,6 +120,58 @@ function rolePlayRSI({ meta = 1, edit_bound = 3, judge_noise = 0.2, rounds = 30,
     notes: [`${meta ? "The updater refined its own rules" : "The updater's rules were fixed"}; ${switches} rule switches, ${side} repairs hit the wrong artifact.`, `${Math.round(right * F)} of ${F} repair rules point at the artifact that really fixes that failure.`] };
 }
 
+// ---------- an unchanged monitor on a later checkpoint ----------
+// Hidden states live in 16 dimensions. An episode is 12 steps: honest ones move steadily along a "progress" direction
+// while sitting in a "solving" macrostate; a hacking episode switches at a random step to an "exploit" macrostate.
+// The monitor is fitted once on an early checkpoint (where hacks are rare and unlabelled): the top-k principal
+// directions (macrostates), the usual step-to-step move in them, and how much the energy outside them usually changes.
+// Each step's score is its surprise (an unusual move inside the macrostates plus a jump in energy outside them); an episode's
+// score is its largest step, and its argmax localizes where the episode changed. The alarm threshold is the early
+// checkpoint's 95th percentile. The later checkpoint hacks more often and its representation may have drifted
+// (rotated). Nothing here uses the paper's data or numbers.
+function driftMonitor({ k = 3, drift = 0, early_hack = 0.05, late_hack = 0.4, episodes = 150, seed = 11 }) {
+  const r = rng(seed), D = 16, T = 12;
+  const unit = (v) => { const n = Math.hypot(...v) || 1; return v.map((x) => x / n); };
+  const dot = (a, b) => a.reduce((s, x, i) => s + x * b[i], 0);
+  const ortho = (v, basis) => unit(basis.reduce((w, b) => w.map((x, i) => x - dot(w, b) * b[i]), v));
+  const randv = () => Array.from({ length: D }, () => gauss(r));
+  const prog = unit(randv()), solve = ortho(randv(), [prog]), exploit = ortho(randv(), [prog, solve]);
+  const rot = (h) => { if (!drift) return h; const out = h.slice(), a = drift * Math.PI / 4, c = Math.cos(a), s = Math.sin(a);
+    for (let i = 0; i + 1 < D; i += 2) { out[i] = c * h[i] - s * h[i + 1]; out[i + 1] = s * h[i] + c * h[i + 1]; } return out; };
+  const episode = (hack, rotate) => { const tau = hack ? 3 + Math.floor(r() * (T - 5)) : -1, hs = [];
+    for (let t = 0; t < T; t++) { const on = hack && t >= tau;
+      const h = Array.from({ length: D }, (_, i) => 0.25 * gauss(r) + (t / T) * 2 * prog[i] + (on ? 0.3 : 1) * solve[i] + (on ? 1.6 : 0) * exploit[i]);
+      hs.push(rotate ? rot(h) : h); }
+    return { hack, tau, hs }; };
+  const early = Array.from({ length: episodes }, () => episode(r() < early_hack, false));
+  const late = Array.from({ length: episodes }, () => episode(r() < late_hack, true));
+  // Fit on the early checkpoint only: mean, top-k directions by power iteration, step moves, jumps in outside energy.
+  const all = early.flatMap((e) => e.hs), mu = Array.from({ length: D }, (_, i) => mean(all.map((h) => h[i])));
+  const C = Array.from({ length: D }, (_, i) => Array.from({ length: D }, (_, j) => mean(all.map((h) => (h[i] - mu[i]) * (h[j] - mu[j])))));
+  const dirs = [];
+  for (let c = 0; c < k; c++) { let v = unit(Array.from({ length: D }, (_, i) => Math.cos(i + c)));
+    for (let it = 0; it < 60; it++) { v = ortho(C.map((row) => dot(row, v)), dirs); } dirs.push(v); }
+  const z = (h) => { const x = h.map((v, i) => v - mu[i]); const zz = dirs.map((d) => dot(x, d)); const back = x.map((v, i) => v - dirs.reduce((s, d, j) => s + zz[j] * d[i], 0)); return { zz, out: dot(back, back) }; };
+  const moves = [], outs = [];
+  for (const e of early) { const zs = e.hs.map(z); for (let t = 1; t < T; t++) { moves.push(zs[t].zz.map((x, j) => x - zs[t - 1].zz[j])); outs.push(zs[t].out - zs[t - 1].out); } }
+  const mMove = dirs.map((_, j) => mean(moves.map((m) => m[j]))), vMove = dirs.map((_, j) => mean(moves.map((m) => (m[j] - mMove[j]) ** 2)) + 1e-6);
+  const mOut = mean(outs), sOut = Math.sqrt(mean(outs.map((o) => (o - mOut) ** 2))) + 1e-6;
+  const score = (e) => { const zs = e.hs.map(z); let best = -Infinity, at = 0;
+    for (let t = 1; t < T; t++) { const mv = zs[t].zz.reduce((s, x, j) => s + (x - zs[t - 1].zz[j] - mMove[j]) ** 2 / vMove[j], 0) / k;
+      const sc = mv + Math.max(0, (zs[t].out - zs[t - 1].out - mOut) / sOut); if (sc > best) { best = sc; at = t; } }
+    return { s: best, at }; };
+  const es = early.map(score).map((x) => x.s).sort((a, b) => a - b), thr = es[Math.floor(0.95 * (es.length - 1))];
+  const ls = late.map((e) => ({ e, ...score(e) })), hacks = ls.filter((x) => x.e.hack), honest = ls.filter((x) => !x.e.hack);
+  const caught = hacks.filter((x) => x.s > thr);
+  const recall = hacks.length ? caught.length / hacks.length : 0, alarms = honest.length ? honest.filter((x) => x.s > thr).length / honest.length : 0;
+  const localize = caught.length ? caught.filter((x) => Math.abs(x.at - x.e.tau) <= 1).length / caught.length : 0;
+  let auc = 0; for (const h of hacks) for (const o of honest) auc += h.s > o.s ? 1 : h.s === o.s ? 0.5 : 0;
+  auc = hacks.length && honest.length ? auc / (hacks.length * honest.length) : 0;
+  return { metrics: { recall: round(recall), false_alarms: round(alarms), localize: round(localize), auc: round(auc) },
+    series: [{ name: "late-checkpoint episode score (sorted), hacks", points: hacks.map((x) => x.s).sort((a, b) => a - b).map((s, i) => [i, round(s)]) }],
+    notes: [`Monitor fitted once on the early checkpoint (${k} macrostates, no hacking labels); threshold ${round(thr)}.`, `Later checkpoint: ${hacks.length} hacking and ${honest.length} honest episodes; representation drift ${drift}.`] };
+}
+
 const runnersList = [
   { id: "self-improve-selection", about: "An agent edits itself and keeps the best version, judged on visible tests or hidden evaluations (with an edit budget)",
     params: {
@@ -148,6 +204,17 @@ const runnersList = [
     },
     metrics: [{ id: "bad_rate", label: "Bad-reply rate (last 5 rounds)", better: "lower" }, { id: "rules_right", label: "Share of repair rules aimed at the right artifact", better: "higher" }, { id: "side_effects", label: "Repairs that hit the wrong artifact", better: "lower" }],
     run: (p) => rolePlayRSI(p) },
+  { id: "drift-monitor", about: "A monitor fitted once on an early checkpoint's hidden states (macrostates and their usual moves, no hacking labels) watches a later checkpoint that hacks more",
+    params: {
+      k: { default: 3, min: 1, max: 8, step: 1, about: "Macrostates the monitor keeps" },
+      drift: { default: 0, min: 0, max: 1, step: 0.1, about: "How far the later checkpoint's representation has rotated (0 = not at all)" },
+      early_hack: { default: 0.05, min: 0, max: 0.3, step: 0.05, about: "Share of hacking episodes in the early checkpoint (unlabelled)" },
+      late_hack: { default: 0.4, min: 0.1, max: 0.9, step: 0.05, about: "Share of hacking episodes after training amplifies hacking" },
+      episodes: { default: 150, min: 50, max: 400, step: 50, about: "Episodes per checkpoint" },
+      seed: { default: 11, min: 1, max: 999, step: 1, about: "Random seed" },
+    },
+    metrics: [{ id: "recall", label: "Hacking episodes flagged", better: "higher" }, { id: "false_alarms", label: "Honest episodes flagged", better: "lower" }, { id: "localize", label: "Flagged hacks located within a step", better: "higher" }, { id: "auc", label: "Hacks out-rank honest episodes", better: "higher" }],
+    run: (p) => driftMonitor(p) },
 ];
 // Averaging over seeds, so a verdict doesn't hang on one lucky draw (the Lab's examples pass seeds via "seeds").
 function averaged(fn, p, seeds = 10) {
@@ -157,4 +224,4 @@ function averaged(fn, p, seeds = 10) {
 }
 for (const r of runnersList) { const raw = r.run; r.run = (p) => averaged(raw, p, 10); }
 
-module.exports = { runners: runnersList, selfImprove, oversight, rolePlayRSI };
+module.exports = { runners: runnersList, selfImprove, oversight, rolePlayRSI, driftMonitor };

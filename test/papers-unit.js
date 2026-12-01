@@ -23,7 +23,14 @@ ok(JSON.stringify(rq(1, 3)) === JSON.stringify(refine), "role-play self-improvem
 ok(fixed.bad_rate > fixed.start_rate, `with fixed repair rules, wrong-artifact repairs cause drift (${fixed.start_rate} -> ${fixed.bad_rate})`);
 ok(refine.bad_rate < fixed.bad_rate - 0.1 && refine.rules_right > fixed.rules_right, `refining its own rules cuts the bad-reply rate (${fixed.bad_rate} -> ${refine.bad_rate})`);
 ok(loose.rules_right < refine.rules_right, `a looser edit bound makes rules thrash rather than settle (${refine.rules_right} at 3, ${loose.rules_right} at 6)`);
-const ex = ["rsi-hidden-evals", "rrsi-edit-budget", "oversight-recompute", "cosine-sae", "roleplay-bounded-rsi"].map((id) => [id, L.runExample(id)]);
+const dm = P.runners.find((r) => r.id === "drift-monitor"), dq = (o) => dm.run({ k: 3, drift: 0, early_hack: 0.05, late_hack: 0.4, episodes: 150, seed: 11, ...o }).metrics;
+const dBase = dq({}), dOne = dq({ k: 1 }), dHalf = dq({ drift: 0.5 }), dFull = dq({ drift: 1 });
+ok(JSON.stringify(dq({})) === JSON.stringify(dBase), "drift-monitor toy is deterministic");
+ok(dBase.recall > 0.6 && dBase.false_alarms < 0.08, `a monitor fitted on the early checkpoint without labels flags later hacks (${dBase.recall}) but few honest episodes (${dBase.false_alarms})`);
+ok(dBase.localize > 0.9, `...and locates the switch to the exploit within a step (${dBase.localize})`);
+ok(dOne.recall < dBase.recall - 0.3, `one macrostate is too coarse to see the move (${dBase.recall} -> ${dOne.recall})`);
+ok(dHalf.false_alarms - dBase.false_alarms < 0.1 && dFull.false_alarms > dBase.false_alarms + 0.1, `false alarms grow only with large drift (${dBase.false_alarms}, ${dHalf.false_alarms} at 0.5, ${dFull.false_alarms} at 1)`);
+const ex = ["rsi-hidden-evals", "rrsi-edit-budget", "oversight-recompute", "cosine-sae", "roleplay-bounded-rsi", "ret-drift-monitor"].map((id) => [id, L.runExample(id)]);
 ok(ex.every(([, r]) => r.example.source && /^https:\/\/arxiv\.org\/abs\/\d{4}\.\d{4,5}$/.test(r.example.source.url)), "every paper example links its arXiv source");
-ok(ex.filter(([, r]) => !r.verdict.supported).map(([id]) => id).join() === "rrsi-edit-budget,roleplay-bounded-rsi", "the edit-budget and looser-bound hypotheses are kept as refuted at toy scale");
+ok(ex.filter(([, r]) => !r.verdict.supported).map(([id]) => id).join() === "rrsi-edit-budget,roleplay-bounded-rsi,ret-drift-monitor", "the edit-budget, looser-bound and drift hypotheses are kept as refuted at toy scale");
 console.log(`\npapers unit: ${pass} passed, ${fail} failed`); process.exit(fail ? 1 : 0);

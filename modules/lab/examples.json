@@ -644,6 +644,62 @@
      "weight": 20
     }
    ]
+  },
+  {
+   "id": "ret-drift-monitor",
+   "title": "Watching a model that keeps training: a monitor fitted before hacking took off",
+   "concept": "concept:reward-hacking",
+   "topics": [
+    "topic:alignment",
+    "topic:recursive-self-improvement"
+   ],
+   "source": {
+    "title": "Proactive Monitoring and Mitigation of Reward Hacking in Recursively Improving AI via Representational Effective Theory",
+    "url": "https://arxiv.org/abs/2611.37159",
+    "via": "daily paper watcher, Dec 1, 2026"
+   },
+   "idea": "A model that keeps improving changes under its guardrails, and you rarely have labelled examples of the bad behaviour you are guarding against. The idea is to learn a few macrostates (a compressed summary of the model's hidden states) and how they usually move from step to step, on an early checkpoint, with no hacking labels at all. When later training makes reward hacking more common, the same unchanged monitor notices episodes whose hidden states take an unusual step (from solving the problem to working on an exploit) and points at the step where it happened.",
+   "reproduce": {
+    "runner": "drift-monitor",
+    "params": {
+     "k": 3,
+     "drift": 0,
+     "early_hack": 0.05,
+     "late_hack": 0.4,
+     "episodes": 150,
+     "seed": 11
+    },
+    "expect": "Fitted on an early checkpoint where 1 in 20 episodes hacks (unlabelled), the unchanged monitor flags about 0.8 of the later checkpoint's hacking episodes while flagging about 0.02 of honest ones, and almost every flagged hack is located within one step of where it switched. (With a single macrostate, k 1, it catches only about 0.2: the summary must keep enough of the state to see the move. Only a full rotation, drift 1, pushes false alarms near 0.2.)"
+   },
+   "hypothesis": {
+    "statement": "Ours: if the later checkpoint's representation has drifted (rotated halfway, drift 0.5), the unchanged monitor starts firing on honest episodes: the false-alarm rate rises by at least 0.10.",
+    "params": {
+     "drift": 0.5
+    },
+    "predict": {
+     "metric": "false_alarms",
+     "direction": "up",
+     "delta": 0.1
+    }
+   },
+   "criteria": [
+    {
+     "metric": "recall",
+     "weight": 40
+    },
+    {
+     "metric": "false_alarms",
+     "weight": 30
+    },
+    {
+     "metric": "localize",
+     "weight": 20
+    },
+    {
+     "metric": "auc",
+     "weight": 10
+    }
+   ]
   }
  ]
 }
