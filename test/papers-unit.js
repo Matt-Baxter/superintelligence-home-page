@@ -23,7 +23,12 @@ ok(JSON.stringify(rq(1, 3)) === JSON.stringify(refine), "role-play self-improvem
 ok(fixed.bad_rate > fixed.start_rate, `with fixed repair rules, wrong-artifact repairs cause drift (${fixed.start_rate} -> ${fixed.bad_rate})`);
 ok(refine.bad_rate < fixed.bad_rate - 0.1 && refine.rules_right > fixed.rules_right, `refining its own rules cuts the bad-reply rate (${fixed.bad_rate} -> ${refine.bad_rate})`);
 ok(loose.rules_right < refine.rules_right, `a looser edit bound makes rules thrash rather than settle (${refine.rules_right} at 3, ${loose.rules_right} at 6)`);
-const ex = ["rsi-hidden-evals", "rrsi-edit-budget", "oversight-recompute", "cosine-sae", "roleplay-bounded-rsi"].map((id) => [id, L.runExample(id)]);
+const ds = P.runners.find((r) => r.id === "dual-sae"), dq = (p) => ds.run({ dual: 1, two_stage: 1, dec: 1, rank: 2, nuisance: 1, steps: 400, seed: 11, ...p }).metrics;
+const std2 = dq({ dual: 0 }), dual2 = dq({});
+ok(JSON.stringify(dq({})) === JSON.stringify(dual2), "dual sparse autoencoder toy is deterministic");
+ok(dual2.nuisance_in_latents < std2.nuisance_in_latents - 0.15, `the residual branch keeps the dense background out of the latents (${std2.nuisance_in_latents} -> ${dual2.nuisance_in_latents})`);
+ok(dual2.fve > std2.fve, `...and reconstruction improves (variance explained ${std2.fve} -> ${dual2.fve})`);
+const ex = ["rsi-hidden-evals", "rrsi-edit-budget", "oversight-recompute", "cosine-sae", "roleplay-bounded-rsi", "dual-sae-residual"].map((id) => [id, L.runExample(id)]);
 ok(ex.every(([, r]) => r.example.source && /^https:\/\/arxiv\.org\/abs\/\d{4}\.\d{4,5}$/.test(r.example.source.url)), "every paper example links its arXiv source");
-ok(ex.filter(([, r]) => !r.verdict.supported).map(([id]) => id).join() === "rrsi-edit-budget,roleplay-bounded-rsi", "the edit-budget and looser-bound hypotheses are kept as refuted at toy scale");
+ok(ex.filter(([, r]) => !r.verdict.supported).map(([id]) => id).join() === "rrsi-edit-budget,roleplay-bounded-rsi,dual-sae-residual", "the edit-budget, looser-bound and no-decorrelation hypotheses are kept as refuted at toy scale");
 console.log(`\npapers unit: ${pass} passed, ${fail} failed`); process.exit(fail ? 1 : 0);

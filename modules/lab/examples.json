@@ -644,6 +644,58 @@
      "weight": 20
     }
    ]
+  },
+  {
+   "id": "dual-sae-residual",
+   "title": "Dual sparse autoencoder: a residual branch for what isn't a feature",
+   "concept": "concept:interpretability",
+   "topics": [
+    "topic:interpretability"
+   ],
+   "source": {
+    "title": "Separating Interpretability and Reconstruction in Sparse Autoencoders",
+    "url": "https://arxiv.org/abs/2611.25165",
+    "via": "daily paper watcher, Dec 2, 2026"
+   },
+   "idea": "A sparse autoencoder has one sparse code that must both rebuild the input and stay readable, and the two goals pull apart: dense background signal that isn't a feature still has to be rebuilt, so latents get spent on it and their directions get mixed. The paper keeps the usual autoencoder as a sparse branch and adds a small dense residual branch that takes what isn't sparse. A decorrelation loss keeps the two branches from rebuilding the same thing, and the residual branch joins only after the sparse branch has settled.",
+   "reproduce": {
+    "runner": "dual-sae",
+    "params": {
+     "dual": 1,
+     "two_stage": 1,
+     "dec": 1,
+     "rank": 2,
+     "nuisance": 1,
+     "steps": 400,
+     "seed": 11
+    },
+    "expect": "With the residual branch, the share of a latent's direction that lies in the dense background plane falls from about 0.40 (a standard autoencoder, dual 0) to about 0.14, and variance explained rises from about 0.95 to about 0.97. The toy also shows a cost: fewer true features are matched exactly (about 3 of 10, against about 6 for the standard autoencoder), because the linear residual branch also takes the part of each feature that lies in the background plane."
+   },
+   "hypothesis": {
+    "statement": "Ours: without the decorrelation loss (dec 0), the residual branch also soaks up the sparse features' variance, so true features recovered fall by at least 1 of 10.",
+    "params": {
+     "dec": 0
+    },
+    "predict": {
+     "metric": "recovered",
+     "direction": "down",
+     "delta": 1
+    }
+   },
+   "criteria": [
+    {
+     "metric": "nuisance_in_latents",
+     "weight": 40
+    },
+    {
+     "metric": "fve",
+     "weight": 30
+    },
+    {
+     "metric": "recovered",
+     "weight": 30
+    }
+   ]
   }
  ]
 }

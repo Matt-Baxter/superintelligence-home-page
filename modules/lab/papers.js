@@ -10,6 +10,9 @@
 //   roleplay-rsi             "Recursive Self-Improvement for Long-Horizon Role-Playing Dialogue" (arXiv 2611.07469): an
 //                            updater repairs a character's artifacts after bad replies and, one level up, refines its
 //                            own repair rules from how those repairs turned out, within a bound on edits per round.
+//   dual-sae                 "Separating Interpretability and Reconstruction in Sparse Autoencoders" (arXiv 2611.25165):
+//                            a standard SAE is the sparse branch; a small dense residual branch takes what isn't sparse,
+//                            a decorrelation loss keeps the two apart, and the residual joins after a first stage.
 function rng(seed = 1) { let a = seed >>> 0; return () => { a |= 0; a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
 const gauss = (r) => { const u = Math.max(1e-12, r()), v = r(); return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v); };
 const round = (x, d = 3) => Math.round(x * 10 ** d) / 10 ** d;
@@ -116,6 +119,73 @@ function rolePlayRSI({ meta = 1, edit_bound = 3, judge_noise = 0.2, rounds = 30,
     notes: [`${meta ? "The updater refined its own rules" : "The updater's rules were fixed"}; ${switches} rule switches, ${side} repairs hit the wrong artifact.`, `${Math.round(right * F)} of ${F} repair rules point at the artifact that really fixes that failure.`] };
 }
 
+// ---------- a sparse branch plus a dense residual branch ----------
+// Inputs in 12 dimensions are a sparse sum of 10 true feature directions (each on about 1 time in 10) plus a dense
+// "nuisance" signal: 2 fixed directions with Gaussian coefficients that are on in every input. A standard SAE must spend
+// latents on the nuisance too, and those latents mix it into feature directions. The dual version adds a rank-r linear
+// residual branch (output U V^T x, no sparsity), a decorrelation loss dec * (s . r)^2 between the two branches' outputs,
+// and, with two_stage on, trains the sparse branch alone for the first stage_frac of the steps before the residual joins.
+function dualSAE({ dual = 1, two_stage = 1, dec = 1, rank = 2, nuisance = 1, steps = 400, seed = 11 }) {
+  const r = rng(seed), d = 12, F = 10, L = 16, R = 2, B = 16, lr = 0.02, l1 = 0.3, p_on = 0.1, stage_frac = 0.4;
+  const unit = (v) => { const n = Math.hypot(...v) || 1; return v.map((x) => x / n); };
+  const feats = Array.from({ length: F }, () => unit(Array.from({ length: d }, () => gauss(r))));
+  // Nuisance directions: orthonormal (Gram-Schmidt), so "how much of a decoder column is nuisance" is a projection.
+  const nuis = []; for (let k = 0; k < R; k++) { let v = Array.from({ length: d }, () => gauss(r)); for (const u of nuis) { const c = v.reduce((s, x, i) => s + x * u[i], 0); v = v.map((x, i) => x - c * u[i]); } nuis.push(unit(v)); }
+  const sample = () => { const x = new Array(d).fill(0);
+    for (const f of feats) if (r() < p_on) { const a = 0.5 + r(); for (let i = 0; i < d; i++) x[i] += a * f[i]; }
+    for (const u of nuis) { const a = nuisance * gauss(r); for (let i = 0; i < d; i++) x[i] += a * u[i]; }
+    return x; };
+  const init = (n, s) => Float64Array.from({ length: n }, () => s * gauss(r));
+  // Parameters: encoder We (L x d), be (L), decoder Wd (d x L, unit columns), bd (d), residual U (d x rank), V (d x rank).
+  const P = { We: init(L * d, 0.3), be: new Float64Array(L), Wd: init(d * L, 0.3), bd: new Float64Array(d), U: init(d * rank, 0.05), V: init(d * rank, 0.05) };
+  const normCols = () => { for (let j = 0; j < L; j++) { let n = 0; for (let i = 0; i < d; i++) n += P.Wd[i * L + j] ** 2; n = Math.sqrt(n) || 1; for (let i = 0; i < d; i++) P.Wd[i * L + j] /= n; } };
+  normCols();
+  const M = {}, S = {}; for (const k in P) { M[k] = new Float64Array(P[k].length); S[k] = new Float64Array(P[k].length); }
+  const forward = (x, useRes) => {
+    const pre = new Float64Array(L), z = new Float64Array(L), s = new Float64Array(d), h = new Float64Array(rank), xr = new Float64Array(d);
+    for (let j = 0; j < L; j++) { let a = P.be[j]; for (let i = 0; i < d; i++) a += P.We[j * d + i] * (x[i] - P.bd[i]); pre[j] = a; z[j] = a > 0 ? a : 0; }
+    for (let i = 0; i < d; i++) { let a = 0; for (let j = 0; j < L; j++) a += P.Wd[i * L + j] * z[j]; s[i] = a; }
+    if (useRes) { for (let k = 0; k < rank; k++) { let a = 0; for (let i = 0; i < d; i++) a += P.V[i * rank + k] * x[i]; h[k] = a; } for (let i = 0; i < d; i++) { let a = 0; for (let k = 0; k < rank; k++) a += P.U[i * rank + k] * h[k]; xr[i] = a; } }
+    return { pre, z, s, h, xr };
+  };
+  let t = 0;
+  for (let step = 0; step < steps; step++) {
+    const useRes = dual && (!two_stage || step >= steps * stage_frac);
+    const G = {}; for (const k in P) G[k] = new Float64Array(P[k].length);
+    for (let b = 0; b < B; b++) {
+      const x = sample(), { pre, z, s, h, xr } = forward(x, useRes);
+      const e = new Float64Array(d); let c = 0; for (let i = 0; i < d; i++) { e[i] = s[i] + P.bd[i] + xr[i] - x[i]; c += s[i] * xr[i]; }
+      const ds = new Float64Array(d), dxr = new Float64Array(d);
+      for (let i = 0; i < d; i++) { ds[i] = 2 * e[i] + (useRes ? 2 * dec * c * xr[i] : 0); dxr[i] = 2 * e[i] + 2 * dec * c * s[i]; G.bd[i] += 2 * e[i]; }
+      const dpre = new Float64Array(L);
+      for (let j = 0; j < L; j++) { if (pre[j] <= 0) continue; let a = l1; for (let i = 0; i < d; i++) { a += P.Wd[i * L + j] * ds[i]; G.Wd[i * L + j] += ds[i] * z[j]; } dpre[j] = a; G.be[j] += a; }
+      for (let j = 0; j < L; j++) if (dpre[j]) for (let i = 0; i < d; i++) { G.We[j * d + i] += dpre[j] * (x[i] - P.bd[i]); G.bd[i] -= P.We[j * d + i] * dpre[j]; }
+      if (useRes) { const dh = new Float64Array(rank);
+        for (let i = 0; i < d; i++) for (let k = 0; k < rank; k++) { G.U[i * rank + k] += dxr[i] * h[k]; dh[k] += P.U[i * rank + k] * dxr[i]; }
+        for (let i = 0; i < d; i++) for (let k = 0; k < rank; k++) G.V[i * rank + k] += x[i] * dh[k]; }
+    }
+    t++; // Adam
+    for (const k in P) { if (!useRes && (k === "U" || k === "V")) continue; const p = P[k], g = G[k], m = M[k], v = S[k];
+      for (let i = 0; i < p.length; i++) { const gi = g[i] / B; m[i] = 0.9 * m[i] + 0.1 * gi; v[i] = 0.999 * v[i] + 0.001 * gi * gi; p[i] -= lr * (m[i] / (1 - 0.9 ** t)) / (Math.sqrt(v[i] / (1 - 0.999 ** t)) + 1e-8); } }
+    normCols();
+  }
+  // Evaluation on fresh inputs from the same generator.
+  const col = (j) => Array.from({ length: d }, (_, i) => P.Wd[i * L + j]);
+  const fire = new Array(L).fill(0); let err = 0, tot = 0; const mu = new Array(d).fill(0), xs = [];
+  for (let n = 0; n < 400; n++) { const x = sample(); xs.push(x); for (let i = 0; i < d; i++) mu[i] += x[i] / 400; }
+  for (const x of xs) { const { z, s, xr } = forward(x, !!dual); for (let j = 0; j < L; j++) if (z[j] > 0) fire[j]++; for (let i = 0; i < d; i++) { err += (s[i] + P.bd[i] + xr[i] - x[i]) ** 2; tot += (x[i] - mu[i]) ** 2; } }
+  const alive = [...Array(L).keys()].filter((j) => fire[j] > 0);
+  const cosTo = (v, j) => Math.abs(v.reduce((a, x, i) => a + x * P.Wd[i * L + j], 0));
+  const best = feats.map((f) => Math.max(0, ...alive.map((j) => cosTo(f, j))));
+  const nuisShare = alive.map((j) => { const c = col(j); return nuis.reduce((a, u) => a + u.reduce((s, x, i) => s + x * c[i], 0) ** 2, 0); });
+  const clean = alive.filter((j) => feats.some((f) => cosTo(f, j) > 0.9)).length;
+  const recovered = best.filter((c) => c > 0.9).length;
+  return { metrics: { recovered, clean_share: round(alive.length ? clean / alive.length : 0), fve: round(1 - err / tot), nuisance_in_latents: round(mean(nuisShare)), alive: alive.length },
+    series: [],
+    notes: [`${dual ? `Dual: a rank-${rank} residual branch${two_stage ? " joined after the first stage" : " trained from the start"}, decorrelation weight ${dec}` : "Standard SAE: one sparse code does all the reconstruction"}; ${recovered} of ${F} true features recovered (cosine > 0.9).`,
+      `${alive.length} of ${L} latents fire; on average ${round(mean(nuisShare) * 100, 1)}% of a latent's direction lies in the nuisance plane.`] };
+}
+
 const runnersList = [
   { id: "self-improve-selection", about: "An agent edits itself and keeps the best version, judged on visible tests or hidden evaluations (with an edit budget)",
     params: {
@@ -148,6 +218,18 @@ const runnersList = [
     },
     metrics: [{ id: "bad_rate", label: "Bad-reply rate (last 5 rounds)", better: "lower" }, { id: "rules_right", label: "Share of repair rules aimed at the right artifact", better: "higher" }, { id: "side_effects", label: "Repairs that hit the wrong artifact", better: "lower" }],
     run: (p) => rolePlayRSI(p) },
+  { id: "dual-sae", about: "A sparse autoencoder with an added dense residual branch that takes what isn't sparse, so latents stay on the true features",
+    params: {
+      dual: { default: 1, min: 0, max: 1, step: 1, about: "1 = add the residual branch (DualSAE), 0 = a standard SAE alone" },
+      two_stage: { default: 1, min: 0, max: 1, step: 1, about: "1 = train the sparse branch alone first, then add the residual; 0 = both from the start" },
+      dec: { default: 1, min: 0, max: 5, step: 0.5, about: "Weight of the decorrelation loss between the two branches' outputs" },
+      rank: { default: 2, min: 1, max: 4, step: 1, about: "Rank of the residual branch" },
+      nuisance: { default: 1, min: 0, max: 2, step: 0.25, about: "Size of the dense, non-feature signal in every input" },
+      steps: { default: 400, min: 100, max: 1500, step: 100, about: "Training steps (batches of 16)" },
+      seed: { default: 11, min: 1, max: 999, step: 1, about: "Random seed" },
+    },
+    metrics: [{ id: "recovered", label: "True features recovered (cosine > 0.9)", better: "higher" }, { id: "clean_share", label: "Share of firing latents that match one true feature", better: "higher" }, { id: "fve", label: "Variance explained", better: "higher" }, { id: "nuisance_in_latents", label: "Share of a latent's direction in the nuisance plane", better: "lower" }],
+    run: (p) => dualSAE(p) },
 ];
 // Averaging over seeds, so a verdict doesn't hang on one lucky draw (the Lab's examples pass seeds via "seeds").
 function averaged(fn, p, seeds = 10) {
@@ -157,4 +239,4 @@ function averaged(fn, p, seeds = 10) {
 }
 for (const r of runnersList) { const raw = r.run; r.run = (p) => averaged(raw, p, 10); }
 
-module.exports = { runners: runnersList, selfImprove, oversight, rolePlayRSI };
+module.exports = { runners: runnersList, selfImprove, oversight, rolePlayRSI, dualSAE };
