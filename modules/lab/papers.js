@@ -10,6 +10,10 @@
 //   roleplay-rsi             "Recursive Self-Improvement for Long-Horizon Role-Playing Dialogue" (arXiv 2611.07469): an
 //                            updater repairs a character's artifacts after bad replies and, one level up, refines its
 //                            own repair rules from how those repairs turned out, within a bound on edits per round.
+//   belief-search            "MESH: Co-Evolving Beliefs and Solutions for Recursively Self-Improving Discovery" (arXiv
+//                            2612.00733): working hypotheses compete for a fixed execution budget by the improvement
+//                            they have actually produced, each gets a short run to refine its intervention, and the
+//                            agent revises them from the shared history; compared with a score-only search.
 function rng(seed = 1) { let a = seed >>> 0; return () => { a |= 0; a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
 const gauss = (r) => { const u = Math.max(1e-12, r()), v = r(); return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v); };
 const round = (x, d = 3) => Math.round(x * 10 ** d) / 10 ** d;
@@ -116,6 +120,56 @@ function rolePlayRSI({ meta = 1, edit_bound = 3, judge_noise = 0.2, rounds = 30,
     notes: [`${meta ? "The updater refined its own rules" : "The updater's rules were fixed"}; ${switches} rule switches, ${side} repairs hit the wrong artifact.`, `${Math.round(right * F)} of ${F} repair rules point at the artifact that really fixes that failure.`] };
 }
 
+// ---------- belief-guided search vs score-only search ----------
+// A candidate solution is a vector of 12 knobs; its true quality is minus a weighted squared distance to a hidden
+// target, and only 4 knobs carry real weight (the rest barely matter). Each evaluation adds noise. A "hypothesis" is a
+// mechanism: a pair of knobs to change, with its own step size. A pool holds 12 mechanisms, of which 2 touch only the
+// weighty knobs (useful) and the rest touch only unimportant ones; the agent starts with 5 active, at least one useful.
+// Score-only search (controller 0): every execution picks an active mechanism at random, tweaks the best candidate
+// along it, and keeps the result if the noisy score rises. Belief-guided search (controller 1): mechanisms compete for
+// the budget by the improvement they have produced (or, with self_assess 1, by the agent's own fixed guess of how
+// promising each one is), a chosen one gets a short run of executions that adapt its step size, and with revise 1 the
+// agent replaces a mechanism that has had two runs without progress by a fresh one from the pool.
+function beliefSearch({ controller = 1, self_assess = 0, revise = 1, noise = 0.03, budget = 60, seed = 13 }) {
+  const r = rng(seed), D = 12, run_len = 3, active_n = 5;
+  const heavy = [0, 1, 2, 3], w = Array.from({ length: D }, (_, i) => (heavy.includes(i) ? 1 : 0.05));
+  const target = Array.from({ length: D }, () => gauss(r));
+  const quality = (x) => -x.reduce((s, xi, i) => s + w[i] * (xi - target[i]) ** 2, 0);
+  const evalN = (x) => quality(x) + noise * gauss(r) * 10;
+  // Pool: 2 useful mechanisms (pairs of heavy knobs), 10 that touch only light knobs.
+  const pool = [{ dims: [0, 1], useful: 1 }, { dims: [2, 3], useful: 1 }];
+  for (let k = 0; k < 10; k++) { const a = 4 + Math.floor(r() * 8); let b = 4 + Math.floor(r() * 8); if (b === a) b = 4 + ((a - 3) % 8); pool.push({ dims: [a, b], useful: 0 }); }
+  // The agent's own guess of how promising each mechanism looks: noisy and unrelated to whether it really helps.
+  pool.forEach((m) => { m.guess = r(); });
+  const order = pool.map((_, i) => i).slice(2).sort(() => r() - 0.5);
+  const active = [Math.floor(r() * 2), ...order.slice(0, active_n - 1)].map((i) => ({ m: pool[i], id: i, step: 0.5, credit: 0, runs: 0, dry: 0 }));
+  const waiting = [1 - active[0].id, ...order.slice(active_n - 1)];
+  let best = new Array(D).fill(0), bestS = evalN(best); const q0 = quality(best);
+  let used = 0, onUseful = 0, swaps = 0;
+  const tryOne = (h) => {
+    const cand = best.slice(); for (const i of h.m.dims) cand[i] += h.step * gauss(r);
+    const s = evalN(cand); used++; if (h.m.useful) onUseful++;
+    if (s > bestS) { const gain = s - bestS; best = cand; bestS = s; return gain; } return 0;
+  };
+  if (!controller) { while (used < budget) tryOne(active[Math.floor(r() * active.length)]); }
+  else {
+    while (used < budget) {
+      // Untried mechanisms go first; then the one with the most realized improvement (or the best self-assessed guess).
+      const fresh = active.filter((h) => !h.runs);
+      const h = fresh.length ? fresh[0] : active.slice().sort((a, b) => (self_assess ? b.m.guess - a.m.guess : b.credit / b.runs - a.credit / a.runs))[0];
+      let got = 0;
+      for (let k = 0; k < run_len && used < budget; k++) { const g = tryOne(h); got += g; h.step *= g > 0 ? 1.5 : 0.9; }
+      h.runs++; h.credit += got; h.dry = got > 0 ? 0 : h.dry + 1;
+      if (revise && h.dry >= 2 && waiting.length) { const id = waiting.shift(); waiting.push(h.id); Object.assign(h, { m: pool[id], id, step: 0.5, credit: 0, runs: 0, dry: 0 }); swaps++; }
+    }
+  }
+  const gap = q0 ? (quality(best) - q0) / (0 - q0) : 0;
+  return { metrics: { gap_closed: round(gap), useful_share: round(onUseful / used), swaps },
+    series: [],
+    notes: [`${controller ? `Belief-guided: mechanisms compete by ${self_assess ? "the agent's own guess" : "realized improvement"}, runs of ${run_len}${revise ? ", stale mechanisms replaced" : ", no revision"}` : "Score-only: a random active mechanism each execution"}; ${used} executions.`,
+      `${round(gap * 100, 1)}% of the gap to the hidden target closed; ${round((onUseful / used) * 100, 1)}% of executions spent on useful mechanisms.`] };
+}
+
 const runnersList = [
   { id: "self-improve-selection", about: "An agent edits itself and keeps the best version, judged on visible tests or hidden evaluations (with an edit budget)",
     params: {
@@ -148,6 +202,17 @@ const runnersList = [
     },
     metrics: [{ id: "bad_rate", label: "Bad-reply rate (last 5 rounds)", better: "lower" }, { id: "rules_right", label: "Share of repair rules aimed at the right artifact", better: "higher" }, { id: "side_effects", label: "Repairs that hit the wrong artifact", better: "lower" }],
     run: (p) => rolePlayRSI(p) },
+  { id: "belief-search", about: "Hypotheses compete for a fixed execution budget by the improvement they produce and are revised from the shared history, against a score-only search",
+    params: {
+      controller: { default: 1, min: 0, max: 1, step: 1, about: "1 = belief-guided search (MESH), 0 = score-only search" },
+      self_assess: { default: 0, min: 0, max: 1, step: 1, about: "1 = hypotheses compete by the agent's own guess of promise instead of realized improvement" },
+      revise: { default: 1, min: 0, max: 1, step: 1, about: "1 = replace a hypothesis after two runs without progress" },
+      noise: { default: 0.03, min: 0, max: 0.2, step: 0.01, about: "Noise in each evaluation" },
+      budget: { default: 60, min: 20, max: 200, step: 10, about: "Executions allowed (the budget)" },
+      seed: { default: 13, min: 1, max: 999, step: 1, about: "Random seed" },
+    },
+    metrics: [{ id: "gap_closed", label: "Share of the gap to the hidden target closed", better: "higher" }, { id: "useful_share", label: "Share of executions on useful mechanisms", better: "higher" }, { id: "swaps", label: "Hypotheses replaced", better: "info" }],
+    run: (p) => beliefSearch(p) },
 ];
 // Averaging over seeds, so a verdict doesn't hang on one lucky draw (the Lab's examples pass seeds via "seeds").
 function averaged(fn, p, seeds = 10) {
@@ -157,4 +222,4 @@ function averaged(fn, p, seeds = 10) {
 }
 for (const r of runnersList) { const raw = r.run; r.run = (p) => averaged(raw, p, 10); }
 
-module.exports = { runners: runnersList, selfImprove, oversight, rolePlayRSI };
+module.exports = { runners: runnersList, selfImprove, oversight, rolePlayRSI, beliefSearch };

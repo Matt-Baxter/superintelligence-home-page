@@ -644,6 +644,54 @@
      "weight": 20
     }
    ]
+  },
+  {
+   "id": "belief-guided-search",
+   "title": "Belief-guided discovery: hypotheses that compete for the budget by what they deliver",
+   "concept": "concept:recursive-self-improvement",
+   "topics": [
+    "topic:recursive-self-improvement",
+    "topic:automating-ai-research"
+   ],
+   "source": {
+    "title": "MESH: Co-Evolving Beliefs and Solutions for Recursively Self-Improving Discovery",
+    "url": "https://arxiv.org/abs/2612.00733",
+    "via": "daily paper watcher, Dec 3, 2026"
+   },
+   "idea": "A discovery agent spends a limited budget of runs trying candidate solutions. A plain search only looks at scores: it tries changes and keeps whatever scores better. The paper's agent also keeps explicit hypotheses about why a change should help. Hypotheses compete for the budget according to the improvement they have actually produced, a chosen hypothesis gets a short run of tries to refine its change, and the agent revises its hypotheses from the shared history, so even failed runs tell it which ideas to drop or retarget. The loop is driven by measured progress, not by the agent's own opinion of its ideas.",
+   "reproduce": {
+    "runner": "belief-search",
+    "params": {
+     "controller": 1,
+     "self_assess": 0,
+     "revise": 1,
+     "noise": 0.03,
+     "budget": 60,
+     "seed": 13
+    },
+    "expect": "With beliefs competing on realized improvement, about 0.57 of the gap to the hidden target is closed and about 0.37 of executions go to the two useful mechanisms. A score-only search with the same budget (controller 0) closes about 0.37 and spends about 0.17 on useful mechanisms. Two ablations: ranking hypotheses by the agent's own guess (self_assess 1) closes about 0.46, and never replacing stale hypotheses (revise 0) closes about 0.35, since a useless starting set is never left."
+   },
+   "hypothesis": {
+    "statement": "Ours: doubling the budget from 60 to 120 executions raises the share of the gap closed by at least 0.15, because the belief-guided search keeps spending on the mechanism that is paying off.",
+    "params": {
+     "budget": 120
+    },
+    "predict": {
+     "metric": "gap_closed",
+     "direction": "up",
+     "delta": 0.15
+    }
+   },
+   "criteria": [
+    {
+     "metric": "gap_closed",
+     "weight": 60
+    },
+    {
+     "metric": "useful_share",
+     "weight": 40
+    }
+   ]
   }
  ]
 }
