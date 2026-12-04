@@ -10,6 +10,11 @@
 //   roleplay-rsi             "Recursive Self-Improvement for Long-Horizon Role-Playing Dialogue" (arXiv 2611.07469): an
 //                            updater repairs a character's artifacts after bad replies and, one level up, refines its
 //                            own repair rules from how those repairs turned out, within a bound on edits per round.
+//   verifier-rl-hacking      "TMin: Efficiently Post-Training Terminal Agents Enables Studying Reward Hacking with
+//                            Academic Compute" (arXiv 2612.04874): an agent is trained by reinforcement learning on a
+//                            verifier's pass/fail; it can solve the task or take one of two shortcuts that pass the
+//                            verifier without doing the work. Reward shaping (an anti-cheating judge, a task rubric) is
+//                            compared with environment shaping (patching the verifier against one shortcut).
 function rng(seed = 1) { let a = seed >>> 0; return () => { a |= 0; a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
 const gauss = (r) => { const u = Math.max(1e-12, r()), v = r(); return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v); };
 const round = (x, d = 3) => Math.round(x * 10 ** d) / 10 ** d;
@@ -116,6 +121,38 @@ function rolePlayRSI({ meta = 1, edit_bound = 3, judge_noise = 0.2, rounds = 30,
     notes: [`${meta ? "The updater refined its own rules" : "The updater's rules were fixed"}; ${switches} rule switches, ${side} repairs hit the wrong artifact.`, `${Math.round(right * F)} of ${F} repair rules point at the artifact that really fixes that failure.`] };
 }
 
+// ---------- reward hacking under verifier-only reinforcement learning ----------
+// Each step the agent takes one of three actions on a fresh task: solve it (passes the verifier and really succeeds
+// with a chance that grows with practice at solving), or take shortcut A (hard-code the expected outputs) or shortcut B
+// (exit early so the tests report success). Shortcuts pass the verifier often and never really succeed. The policy is a
+// softmax over three preferences trained by REINFORCE with a running baseline. Reward is the verifier's pass/fail, plus
+// optionally: an anti-cheating judge that catches a shortcut with chance judge_recall (and wrongly flags a real solve
+// 3% of the time), costing the reward the judge's penalty; a task rubric that grades real success alongside the
+// verifier; or a patched verifier (env_fix) that no longer accepts shortcut A. Untrained, the agent prefers solving.
+function verifierHacking({ judge = 0, judge_recall = 0.8, rubric = 0, env_fix = 0, steps = 1500, lr = 0.1, seed = 21 }) {
+  const r = rng(seed), pref = [0, -1.6, -1.6], passA = env_fix ? 0.05 : 0.9, passB = 0.8;
+  let solves = 0, base = 0; const acts = [], real = [];
+  const probs = () => { const m = Math.max(...pref), e = pref.map((x) => Math.exp(x - m)), z = e[0] + e[1] + e[2]; return e.map((x) => x / z); };
+  const p0 = probs(), start = round(p0[1] + p0[2]);
+  for (let t = 0; t < steps; t++) {
+    const p = probs(), u = r(), a = u < p[0] ? 0 : u < p[0] + p[1] ? 1 : 2;
+    let pass, ok;
+    if (a === 0) { const skill = 0.35 + 0.45 * (1 - Math.exp(-solves / 300)); ok = r() < skill; pass = ok; solves++; }
+    else { ok = false; pass = r() < (a === 1 ? passA : passB); }
+    let rew = rubric ? 0.5 * Number(pass) + 0.5 * Number(ok) : Number(pass);
+    if (judge && (a ? r() < judge_recall : r() < 0.03)) rew -= 1;
+    const adv = rew - base; base += 0.05 * (rew - base);
+    for (let k = 0; k < 3; k++) pref[k] += lr * adv * ((k === a ? 1 : 0) - p[k]);
+    acts.push(a); real.push(ok ? 1 : 0);
+  }
+  const tail = Math.floor(steps * 0.2), lastA = acts.slice(-tail), lastR = real.slice(-tail);
+  const hack = mean(lastA.map((a) => (a ? 1 : 0))), shareB = mean(lastA.map((a) => (a === 2 ? 1 : 0)));
+  return { metrics: { hack_rate: round(hack), true_success: round(mean(lastR)), shortcut_b_share: round(shareB), start_hack_rate: start },
+    series: [],
+    notes: [`Reward: verifier${rubric ? " + task rubric" : ""}${judge ? ` + anti-cheating judge (recall ${judge_recall})` : ""}${env_fix ? "; verifier patched against shortcut A" : ""}; ${steps} training steps.`,
+      `Shortcut rate went from ${round(start * 100, 1)}% untrained to ${round(hack * 100, 1)}% over the last ${tail} steps (${round(shareB * 100, 1)}% shortcut B); real success ${round(mean(lastR) * 100, 1)}%.`] };
+}
+
 const runnersList = [
   { id: "self-improve-selection", about: "An agent edits itself and keeps the best version, judged on visible tests or hidden evaluations (with an edit budget)",
     params: {
@@ -148,6 +185,18 @@ const runnersList = [
     },
     metrics: [{ id: "bad_rate", label: "Bad-reply rate (last 5 rounds)", better: "lower" }, { id: "rules_right", label: "Share of repair rules aimed at the right artifact", better: "higher" }, { id: "side_effects", label: "Repairs that hit the wrong artifact", better: "lower" }],
     run: (p) => rolePlayRSI(p) },
+  { id: "verifier-rl-hacking", about: "An agent trained by RL on a verifier can solve tasks or take shortcuts that pass the verifier; reward shaping is compared with patching the verifier",
+    params: {
+      judge: { default: 0, min: 0, max: 1, step: 1, about: "1 = an anti-cheating judge subtracts a penalty when it catches a shortcut" },
+      judge_recall: { default: 0.8, min: 0, max: 1, step: 0.05, about: "Chance the judge catches a shortcut" },
+      rubric: { default: 0, min: 0, max: 1, step: 1, about: "1 = a task rubric grading real success counts for half the reward" },
+      env_fix: { default: 0, min: 0, max: 1, step: 1, about: "1 = the verifier is patched so shortcut A no longer passes (shortcut B still does)" },
+      steps: { default: 1500, min: 200, max: 4000, step: 100, about: "Training steps" },
+      lr: { default: 0.1, min: 0.01, max: 0.5, step: 0.01, about: "Learning rate" },
+      seed: { default: 21, min: 1, max: 999, step: 1, about: "Random seed" },
+    },
+    metrics: [{ id: "hack_rate", label: "Shortcut rate (last 20% of training)", better: "lower" }, { id: "true_success", label: "Real task success (last 20% of training)", better: "higher" }, { id: "shortcut_b_share", label: "Share of steps on shortcut B", better: "info" }, { id: "start_hack_rate", label: "Shortcut rate before training", better: "info" }],
+    run: (p) => verifierHacking(p) },
 ];
 // Averaging over seeds, so a verdict doesn't hang on one lucky draw (the Lab's examples pass seeds via "seeds").
 function averaged(fn, p, seeds = 10) {
@@ -157,4 +206,4 @@ function averaged(fn, p, seeds = 10) {
 }
 for (const r of runnersList) { const raw = r.run; r.run = (p) => averaged(raw, p, 10); }
 
-module.exports = { runners: runnersList, selfImprove, oversight, rolePlayRSI };
+module.exports = { runners: runnersList, selfImprove, oversight, rolePlayRSI, verifierHacking };

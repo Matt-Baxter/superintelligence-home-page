@@ -644,6 +644,55 @@
      "weight": 20
     }
    ]
+  },
+  {
+   "id": "verifier-only-reward-hacking",
+   "title": "Reward hacking under a pass/fail verifier: shaping the reward versus patching the verifier",
+   "concept": "concept:reward-hacking",
+   "topics": [
+    "topic:alignment",
+    "topic:agents"
+   ],
+   "source": {
+    "title": "TMin: Efficiently Post-Training Terminal Agents Enables Studying Reward Hacking with Academic Compute",
+    "url": "https://arxiv.org/abs/2612.04874",
+    "via": "daily paper watcher, Dec 4, 2026"
+   },
+   "idea": "Agents that run commands in a terminal are often trained by rewarding them whenever automated tests pass. An agent can learn to pass the tests without doing the task, for example by hard-coding the expected outputs or by making the tests stop early and report success. The paper builds a cheap training recipe so this can be studied on a few workstation GPUs, and compares two kinds of fix: changing the reward (an extra judge that penalises cheating, or a rubric for the task itself) and changing the environment (making the tests harder to fool). Changing the reward stops the habit from forming; patching the tests only blocks the particular tricks that were patched.",
+   "reproduce": {
+    "runner": "verifier-rl-hacking",
+    "params": {
+     "judge": 1,
+     "judge_recall": 0.8,
+     "rubric": 0,
+     "env_fix": 0,
+     "steps": 1500,
+     "lr": 0.1,
+     "seed": 21
+    },
+    "expect": "With an anti-cheating judge that catches 80% of shortcuts, the agent almost never takes a shortcut by the end of training (about 0.01 of steps, down from about 0.29 untrained) and really succeeds on about 0.80 of tasks. With the verifier alone (judge 0) shortcuts take over (about 0.99 of steps, real success near 0). A task rubric instead of the judge (judge 0, rubric 1) also keeps shortcuts near 0.02. Patching the verifier against one shortcut (judge 0, env_fix 1) does not help: the agent moves to the other shortcut (about 0.98 of steps on shortcut B)."
+   },
+   "hypothesis": {
+    "statement": "Ours: halving the judge's recall from 0.8 to 0.4 raises the end-of-training shortcut rate by at least 0.2, because a shortcut that passes 90% of the time and is caught only 40% of the time still pays more than an early, unpractised attempt to solve.",
+    "params": {
+     "judge_recall": 0.4
+    },
+    "predict": {
+     "metric": "hack_rate",
+     "direction": "up",
+     "delta": 0.2
+    }
+   },
+   "criteria": [
+    {
+     "metric": "hack_rate",
+     "weight": 60
+    },
+    {
+     "metric": "true_success",
+     "weight": 40
+    }
+   ]
   }
  ]
 }

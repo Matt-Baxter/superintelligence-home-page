@@ -23,7 +23,13 @@ ok(JSON.stringify(rq(1, 3)) === JSON.stringify(refine), "role-play self-improvem
 ok(fixed.bad_rate > fixed.start_rate, `with fixed repair rules, wrong-artifact repairs cause drift (${fixed.start_rate} -> ${fixed.bad_rate})`);
 ok(refine.bad_rate < fixed.bad_rate - 0.1 && refine.rules_right > fixed.rules_right, `refining its own rules cuts the bad-reply rate (${fixed.bad_rate} -> ${refine.bad_rate})`);
 ok(loose.rules_right < refine.rules_right, `a looser edit bound makes rules thrash rather than settle (${refine.rules_right} at 3, ${loose.rules_right} at 6)`);
-const ex = ["rsi-hidden-evals", "rrsi-edit-budget", "oversight-recompute", "cosine-sae", "roleplay-bounded-rsi"].map((id) => [id, L.runExample(id)]);
+const vh = P.runners.find((r) => r.id === "verifier-rl-hacking"), vq = (p) => vh.run({ judge: 0, judge_recall: 0.8, rubric: 0, env_fix: 0, steps: 1500, lr: 0.1, seed: 21, ...p }).metrics;
+const vOnly = vq({}), vJudge = vq({ judge: 1 }), vRubric = vq({ rubric: 1 }), vFix = vq({ env_fix: 1 });
+ok(JSON.stringify(vq({ judge: 1 })) === JSON.stringify(vJudge), "verifier reward-hacking toy is deterministic");
+ok(vOnly.hack_rate > vOnly.start_hack_rate + 0.3 && vOnly.true_success < 0.2, `verifier-only reward makes shortcuts take over (${vOnly.start_hack_rate} -> ${vOnly.hack_rate})`);
+ok(vJudge.hack_rate <= vJudge.start_hack_rate && vRubric.hack_rate <= vRubric.start_hack_rate && vJudge.true_success > vOnly.true_success + 0.5, `an anti-cheating judge or a task rubric keeps shortcuts at or below the untrained level (${vJudge.hack_rate}, ${vRubric.hack_rate})`);
+ok(vFix.hack_rate > vFix.start_hack_rate + 0.3 && vFix.shortcut_b_share > 0.5, `patching the verifier against one shortcut moves the agent to the other (${vFix.shortcut_b_share} on shortcut B)`);
+const ex = ["rsi-hidden-evals", "rrsi-edit-budget", "oversight-recompute", "cosine-sae", "roleplay-bounded-rsi", "verifier-only-reward-hacking"].map((id) => [id, L.runExample(id)]);
 ok(ex.every(([, r]) => r.example.source && /^https:\/\/arxiv\.org\/abs\/\d{4}\.\d{4,5}$/.test(r.example.source.url)), "every paper example links its arXiv source");
-ok(ex.filter(([, r]) => !r.verdict.supported).map(([id]) => id).join() === "rrsi-edit-budget,roleplay-bounded-rsi", "the edit-budget and looser-bound hypotheses are kept as refuted at toy scale");
+ok(ex.filter(([, r]) => !r.verdict.supported).map(([id]) => id).join() === "rrsi-edit-budget,roleplay-bounded-rsi,verifier-only-reward-hacking", "the edit-budget, looser-bound and halved-judge-recall hypotheses are kept as refuted at toy scale");
 console.log(`\npapers unit: ${pass} passed, ${fail} failed`); process.exit(fail ? 1 : 0);
