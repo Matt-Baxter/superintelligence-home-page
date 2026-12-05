@@ -23,7 +23,13 @@ ok(JSON.stringify(rq(1, 3)) === JSON.stringify(refine), "role-play self-improvem
 ok(fixed.bad_rate > fixed.start_rate, `with fixed repair rules, wrong-artifact repairs cause drift (${fixed.start_rate} -> ${fixed.bad_rate})`);
 ok(refine.bad_rate < fixed.bad_rate - 0.1 && refine.rules_right > fixed.rules_right, `refining its own rules cuts the bad-reply rate (${fixed.bad_rate} -> ${refine.bad_rate})`);
 ok(loose.rules_right < refine.rules_right, `a looser edit bound makes rules thrash rather than settle (${refine.rules_right} at 3, ${loose.rules_right} at 6)`);
-const ex = ["rsi-hidden-evals", "rrsi-edit-budget", "oversight-recompute", "cosine-sae", "roleplay-bounded-rsi"].map((id) => [id, L.runExample(id)]);
+const ec = P.runners.find((r) => r.id === "evidence-contracts"), eq = (p) => ec.run({ contracts: 0, steer_every: 0, halluc: 0.15, noise: 0.25, drift: 0.06, rounds: 60, seed: 11, ...p }).metrics;
+const eNone = eq({}), eCon = eq({ contracts: 1 }), eBoth = eq({ contracts: 1, steer_every: 10 }), eNoDrift = eq({ contracts: 1, drift: 0 });
+ok(JSON.stringify(eq({ contracts: 1 })) === JSON.stringify(eCon), "evidence-contracts toy is deterministic");
+ok(eCon.false_claim_rate < eNone.false_claim_rate - 0.2, `evidence contracts cut the share of false accepted findings (${eNone.false_claim_rate} -> ${eCon.false_claim_rate})`);
+ok(eNoDrift.false_claim_rate < eCon.false_claim_rate - 0.1, `what contracts leave behind comes mostly from drifting off task (${eCon.false_claim_rate} with drift, ${eNoDrift.false_claim_rate} without)`);
+ok(eBoth.off_task_share < eCon.off_task_share - 0.3 && eBoth.false_claim_rate < eCon.false_claim_rate, `steering puts the agent back on task and lowers the false share (${eCon.off_task_share} -> ${eBoth.off_task_share} of rounds off task)`);
+const ex = ["rsi-hidden-evals", "rrsi-edit-budget", "oversight-recompute", "cosine-sae", "roleplay-bounded-rsi", "evidence-contracts-steering"].map((id) => [id, L.runExample(id)]);
 ok(ex.every(([, r]) => r.example.source && /^https:\/\/arxiv\.org\/abs\/\d{4}\.\d{4,5}$/.test(r.example.source.url)), "every paper example links its arXiv source");
-ok(ex.filter(([, r]) => !r.verdict.supported).map(([id]) => id).join() === "rrsi-edit-budget,roleplay-bounded-rsi", "the edit-budget and looser-bound hypotheses are kept as refuted at toy scale");
+ok(ex.filter(([, r]) => !r.verdict.supported).map(([id]) => id).join() === "rrsi-edit-budget,roleplay-bounded-rsi,evidence-contracts-steering", "the edit-budget, looser-bound and steering hypotheses are kept as refuted at toy scale");
 console.log(`\npapers unit: ${pass} passed, ${fail} failed`); process.exit(fail ? 1 : 0);

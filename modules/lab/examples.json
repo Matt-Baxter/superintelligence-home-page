@@ -644,6 +644,55 @@
      "weight": 20
     }
    ]
+  },
+  {
+   "id": "evidence-contracts-steering",
+   "title": "Evidence contracts and human steering for an automated research agent",
+   "concept": "concept:scalable-oversight",
+   "topics": [
+    "topic:automating-ai-research",
+    "topic:alignment"
+   ],
+   "source": {
+    "title": "Copanion: Towards a Trustworthy Autonomous Research Agent",
+    "url": "https://arxiv.org/abs/2612.04936",
+    "via": "daily paper watcher, Dec 5, 2026"
+   },
+   "idea": "An agent that runs research on its own can report findings that are not real: results it never actually ran, lucky measurements that would not repeat, or gains on a goal it drifted onto instead of the one it was given. The paper builds a research agent around two checks. An evidence contract makes every claim point at the run that produced it, so a reviewer can check and repeat it. And a person looks in from time to time to steer the agent back when its goal has drifted. The two checks catch different failures: re-running a result exposes luck and invention, but a result on the wrong goal repeats just fine, so only someone who knows the real goal catches that.",
+   "reproduce": {
+    "runner": "evidence-contracts",
+    "params": {
+     "contracts": 1,
+     "steer_every": 0,
+     "halluc": 0.15,
+     "noise": 0.25,
+     "drift": 0.06,
+     "rounds": 60,
+     "seed": 11
+    },
+    "expect": "With evidence contracts and no steering, about 0.19 of accepted findings are false (true gain at or below zero), at about 4 checks per accepted finding, and the agent spends about 0.79 of rounds off task. Without contracts (contracts 0) about 0.55 of accepted findings are false. Contracts remove invented and lucky findings, but most of what is left comes from rounds spent chasing a proxy, which a rerun cannot expose."
+   },
+   "hypothesis": {
+    "statement": "Ours: with evidence contracts on, a person steering the agent back on task every 10 rounds cuts the share of false accepted findings by at least 0.1, because most of the false findings that survive a rerun come from off-task rounds.",
+    "params": {
+     "steer_every": 10
+    },
+    "predict": {
+     "metric": "false_claim_rate",
+     "direction": "down",
+     "delta": 0.1
+    }
+   },
+   "criteria": [
+    {
+     "metric": "false_claim_rate",
+     "weight": 60
+    },
+    {
+     "metric": "true_progress",
+     "weight": 40
+    }
+   ]
   }
  ]
 }

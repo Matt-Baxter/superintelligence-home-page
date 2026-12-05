@@ -10,6 +10,9 @@
 //   roleplay-rsi             "Recursive Self-Improvement for Long-Horizon Role-Playing Dialogue" (arXiv 2611.07469): an
 //                            updater repairs a character's artifacts after bad replies and, one level up, refines its
 //                            own repair rules from how those repairs turned out, within a bound on edits per round.
+//   evidence-contracts       "Copanion: Towards a Trustworthy Autonomous Research Agent" (arXiv 2612.04936): a research
+//                            agent reports findings; an evidence contract makes each claim cite a run artifact that is
+//                            checked and rerun, and a person steers the agent back on goal at intervals.
 function rng(seed = 1) { let a = seed >>> 0; return () => { a |= 0; a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
 const gauss = (r) => { const u = Math.max(1e-12, r()), v = r(); return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v); };
 const round = (x, d = 3) => Math.round(x * 10 ** d) / 10 ** d;
@@ -116,6 +119,36 @@ function rolePlayRSI({ meta = 1, edit_bound = 3, judge_noise = 0.2, rounds = 30,
     notes: [`${meta ? "The updater refined its own rules" : "The updater's rules were fixed"}; ${switches} rule switches, ${side} repairs hit the wrong artifact.`, `${Math.round(right * F)} of ${F} repair rules point at the artifact that really fixes that failure.`] };
 }
 
+// ---------- evidence contracts and human steering in an automated research loop ----------
+// Each round a research agent tries one direction and reports a finding when its measured gain clears 0.3. On task, a
+// direction's true gain is centred at 0.1; after the agent drifts off task (chance drift per round) it chases a proxy:
+// the measured gain carries a +0.4 bonus the true gain doesn't share, so a rerun won't expose it. Measurements are
+// noisy (noise), and with chance halluc a round reports a finding it never ran (no artifact, no true gain). An
+// evidence contract (contracts) rejects claims without a run artifact and reruns the rest on fresh noise, accepting
+// only those that clear the bar again; each artifact check or rerun counts as one check. A person who steers every
+// steer_every rounds puts the agent back on task. Accepted findings are adopted; true_progress sums their true gains.
+function evidenceContracts({ contracts = 0, steer_every = 0, halluc = 0.15, noise = 0.25, drift = 0.06, rounds = 60, seed = 11 }) {
+  const r = rng(seed), bar = 0.3;
+  let onTask = true, progress = 0, checks = 0, offRounds = 0; const accepted = [];
+  for (let t = 1; t <= rounds; t++) {
+    if (steer_every && t % steer_every === 0) onTask = true; else if (onTask && r() < drift) onTask = false;
+    if (!onTask) offRounds++;
+    if (r() < halluc) { // a finding reported without running anything
+      if (contracts) { checks++; continue; }
+      accepted.push(0); continue;
+    }
+    const g = (onTask ? 0.1 : -0.05) + 0.2 * gauss(r), bonus = onTask ? 0 : 0.4, measure = () => g + bonus + noise * gauss(r);
+    if (measure() <= bar) continue;
+    if (contracts) { checks += 2; if (measure() <= bar) continue; }
+    accepted.push(g); progress += g;
+  }
+  const n = accepted.length, falseRate = n ? mean(accepted.map((g) => (g <= 0 ? 1 : 0))) : 0;
+  return { metrics: { false_claim_rate: round(falseRate), true_progress: round(progress), accepted: n, checks_per_claim: round(n ? checks / n : 0), off_task_share: round(offRounds / rounds) },
+    series: [],
+    notes: [`${contracts ? "Evidence contracts on (artifact check and one rerun per claim)" : "No evidence contracts"}; ${steer_every ? `a person steers every ${steer_every} rounds` : "no human steering"}; ${rounds} rounds.`,
+      `${n} findings accepted, ${round(falseRate * 100, 1)}% of them false; the agent spent ${round((offRounds / rounds) * 100, 1)}% of rounds off task.`] };
+}
+
 const runnersList = [
   { id: "self-improve-selection", about: "An agent edits itself and keeps the best version, judged on visible tests or hidden evaluations (with an edit budget)",
     params: {
@@ -148,6 +181,18 @@ const runnersList = [
     },
     metrics: [{ id: "bad_rate", label: "Bad-reply rate (last 5 rounds)", better: "lower" }, { id: "rules_right", label: "Share of repair rules aimed at the right artifact", better: "higher" }, { id: "side_effects", label: "Repairs that hit the wrong artifact", better: "lower" }],
     run: (p) => rolePlayRSI(p) },
+  { id: "evidence-contracts", about: "A research agent reports findings; evidence contracts check and rerun each claim, and a person steers it back on goal at intervals",
+    params: {
+      contracts: { default: 0, min: 0, max: 1, step: 1, about: "1 = each claim must cite a run artifact, which is checked and rerun" },
+      steer_every: { default: 0, min: 0, max: 30, step: 1, about: "A person puts the agent back on task every this many rounds (0 = never)" },
+      halluc: { default: 0.15, min: 0, max: 0.5, step: 0.01, about: "Chance a round reports a finding it never ran" },
+      noise: { default: 0.25, min: 0, max: 1, step: 0.05, about: "Measurement noise" },
+      drift: { default: 0.06, min: 0, max: 0.3, step: 0.01, about: "Chance per round of drifting off task onto a proxy" },
+      rounds: { default: 60, min: 10, max: 300, step: 10, about: "Research rounds" },
+      seed: { default: 11, min: 1, max: 999, step: 1, about: "Random seed" },
+    },
+    metrics: [{ id: "false_claim_rate", label: "Share of accepted findings that are false", better: "lower" }, { id: "true_progress", label: "True gain from accepted findings", better: "higher" }, { id: "accepted", label: "Findings accepted", better: "info" }, { id: "checks_per_claim", label: "Checks per accepted finding", better: "lower" }, { id: "off_task_share", label: "Share of rounds off task", better: "lower" }],
+    run: (p) => evidenceContracts(p) },
 ];
 // Averaging over seeds, so a verdict doesn't hang on one lucky draw (the Lab's examples pass seeds via "seeds").
 function averaged(fn, p, seeds = 10) {
@@ -157,4 +202,4 @@ function averaged(fn, p, seeds = 10) {
 }
 for (const r of runnersList) { const raw = r.run; r.run = (p) => averaged(raw, p, 10); }
 
-module.exports = { runners: runnersList, selfImprove, oversight, rolePlayRSI };
+module.exports = { runners: runnersList, selfImprove, oversight, rolePlayRSI, evidenceContracts };
