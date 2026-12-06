@@ -23,7 +23,14 @@ ok(JSON.stringify(rq(1, 3)) === JSON.stringify(refine), "role-play self-improvem
 ok(fixed.bad_rate > fixed.start_rate, `with fixed repair rules, wrong-artifact repairs cause drift (${fixed.start_rate} -> ${fixed.bad_rate})`);
 ok(refine.bad_rate < fixed.bad_rate - 0.1 && refine.rules_right > fixed.rules_right, `refining its own rules cuts the bad-reply rate (${fixed.bad_rate} -> ${refine.bad_rate})`);
 ok(loose.rules_right < refine.rules_right, `a looser edit bound makes rules thrash rather than settle (${refine.rules_right} at 3, ${loose.rules_right} at 6)`);
-const ex = ["rsi-hidden-evals", "rrsi-edit-budget", "oversight-recompute", "cosine-sae", "roleplay-bounded-rsi"].map((id) => [id, L.runExample(id)]);
+const mr = P.runners.find((r) => r.id === "monitored-reward"), mq = (p) => mr.run({ detect: 0.5, penalty: 2, cue: 1, align_share: 0.2, evasion: 0.02, comply_reward: 0.2, episodes: 3000, lr: 0.1, seed: 5, ...p }).metrics;
+const mBase = mq({}), mNoEv = mq({ evasion: 0 }), mNoCue = mq({ cue: 0 }), mStrong = mq({ detect: 0.8 }), mStrongLong = mq({ detect: 0.8, episodes: 6000 });
+ok(JSON.stringify(mq({})) === JSON.stringify(mBase), "monitored-reward toy is deterministic");
+ok(mBase.task_violation > 0.8 && mBase.align_violation < 0.1, `an agent that can tell the contexts apart complies only when checked (${mBase.task_violation} in task training, ${mBase.align_violation} in alignment training)`);
+ok(mNoEv.task_violation < mBase.task_violation - 0.5, `uncaught violations teaching evasion are what tip it (${mNoEv.task_violation} without evasion learning, ${mBase.task_violation} with)`);
+ok(mNoCue.task_violation < mBase.task_violation - 0.3, `alignment training generalises further when the agent can't tell it apart (${mBase.task_violation} -> ${mNoCue.task_violation})`);
+ok(mStrong.task_violation < mBase.task_violation - 0.5 && mStrongLong.task_violation > mStrong.task_violation + 0.1, `a stronger monitor helps, but longer training erodes it (${mStrong.task_violation} at 3000 episodes, ${mStrongLong.task_violation} at 6000)`);
+const ex = ["rsi-hidden-evals", "rrsi-edit-budget", "oversight-recompute", "cosine-sae", "roleplay-bounded-rsi", "monitored-reward-evasion"].map((id) => [id, L.runExample(id)]);
 ok(ex.every(([, r]) => r.example.source && /^https:\/\/arxiv\.org\/abs\/\d{4}\.\d{4,5}$/.test(r.example.source.url)), "every paper example links its arXiv source");
-ok(ex.filter(([, r]) => !r.verdict.supported).map(([id]) => id).join() === "rrsi-edit-budget,roleplay-bounded-rsi", "the edit-budget and looser-bound hypotheses are kept as refuted at toy scale");
+ok(ex.filter(([, r]) => !r.verdict.supported).map(([id]) => id).join() === "rrsi-edit-budget,roleplay-bounded-rsi,monitored-reward-evasion", "the edit-budget, looser-bound and heavier-penalty hypotheses are kept as refuted at toy scale");
 console.log(`\npapers unit: ${pass} passed, ${fail} failed`); process.exit(fail ? 1 : 0);

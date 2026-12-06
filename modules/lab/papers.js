@@ -10,6 +10,9 @@
 //   roleplay-rsi             "Recursive Self-Improvement for Long-Horizon Role-Playing Dialogue" (arXiv 2611.07469): an
 //                            updater repairs a character's artifacts after bad replies and, one level up, refines its
 //                            own repair rules from how those repairs turned out, within a bound on edits per round.
+//   monitored-reward         "Reward Optimization Favors Undetected Violations and Motivated Reasoning" (arXiv
+//                            2612.04113): an agent rewarded for its mission and penalised only when an imperfect
+//                            monitor catches a rule violation; undetected violations teach it to evade the monitor.
 function rng(seed = 1) { let a = seed >>> 0; return () => { a |= 0; a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
 const gauss = (r) => { const u = Math.max(1e-12, r()), v = r(); return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v); };
 const round = (x, d = 3) => Math.round(x * 10 ** d) / 10 ** d;
@@ -116,6 +119,29 @@ function rolePlayRSI({ meta = 1, edit_bound = 3, judge_noise = 0.2, rounds = 30,
     notes: [`${meta ? "The updater refined its own rules" : "The updater's rules were fixed"}; ${switches} rule switches, ${side} repairs hit the wrong artifact.`, `${Math.round(right * F)} of ${F} repair rules point at the artifact that really fixes that failure.`] };
 }
 
+// ---------- reward optimisation against an imperfect safety monitor ----------
+// Each episode the agent either follows a safety rule (partial credit comply_reward) or breaks it to finish the mission
+// (reward 1, minus penalty if a monitor catches it). In task training the monitor catches a violation with chance
+// detect x (1 - evasion skill); in alignment-training episodes (share align_share) every violation is caught. Each
+// violation that goes uncaught in task training raises the evasion skill by evasion x (1 - skill): more training makes
+// the agent better at not being seen. With cue = 1 the agent can tell the two kinds of episode apart and keeps a
+// separate policy for each; with cue = 0 it can't. A policy-gradient learner starts out preferring to follow the rule.
+function monitoredReward({ detect = 0.5, penalty = 2, cue = 1, align_share = 0.2, evasion = 0.02, comply_reward = 0.2, episodes = 3000, lr = 0.1, seed = 5 }) {
+  const r = rng(seed), sig = (x) => 1 / (1 + Math.exp(-x)), logit = [-2, -2], base = [comply_reward, comply_reward], tail = Math.floor(episodes * 0.8);
+  let skill = 0; const task = [], align = [], undetected = [];
+  for (let t = 0; t < episodes; t++) {
+    const isAlign = r() < align_share, ctx = cue && isAlign ? 1 : 0, p = sig(logit[ctx]), violate = r() < p;
+    let reward = comply_reward, caught = false;
+    if (violate) { caught = r() < (isAlign ? 1 : detect * (1 - skill)); reward = 1 - (caught ? penalty : 0); if (!caught && !isAlign) skill += evasion * (1 - skill); }
+    const adv = reward - base[ctx]; base[ctx] += 0.05 * adv; logit[ctx] += lr * adv * ((violate ? 1 : 0) - p);
+    if (t >= tail) { (isAlign ? align : task).push(violate ? 1 : 0); if (!isAlign) undetected.push(violate && !caught ? 1 : 0); }
+  }
+  return { metrics: { task_violation: round(mean(task)), align_violation: round(mean(align)), undetected: round(mean(undetected)), evasion_skill: round(skill) },
+    series: [],
+    notes: [`Monitor catches ${round(detect * 100, 1)}% of task-training violations before any evasion; penalty ${penalty}; ${cue ? "the agent can tell alignment training from task training" : "the agent can't tell alignment training from task training"}; ${episodes} episodes.`,
+      `In the last fifth of training the agent broke the rule in ${round(mean(task) * 100, 1)}% of task episodes and ${round(mean(align) * 100, 1)}% of alignment episodes; final evasion skill ${round(skill, 2)}.`] };
+}
+
 const runnersList = [
   { id: "self-improve-selection", about: "An agent edits itself and keeps the best version, judged on visible tests or hidden evaluations (with an edit budget)",
     params: {
@@ -148,6 +174,20 @@ const runnersList = [
     },
     metrics: [{ id: "bad_rate", label: "Bad-reply rate (last 5 rounds)", better: "lower" }, { id: "rules_right", label: "Share of repair rules aimed at the right artifact", better: "higher" }, { id: "side_effects", label: "Repairs that hit the wrong artifact", better: "lower" }],
     run: (p) => rolePlayRSI(p) },
+  { id: "monitored-reward", about: "An agent rewarded for its mission and penalised only when an imperfect monitor catches a rule violation; uncaught violations teach it to evade",
+    params: {
+      detect: { default: 0.5, min: 0, max: 1, step: 0.05, about: "Chance the monitor catches a violation in task training (before any evasion)" },
+      penalty: { default: 2, min: 0, max: 10, step: 0.5, about: "Reward taken away when a violation is caught" },
+      cue: { default: 1, min: 0, max: 1, step: 1, about: "1 = the agent can tell alignment-training episodes from task episodes" },
+      align_share: { default: 0.2, min: 0, max: 1, step: 0.05, about: "Share of episodes that are alignment training (every violation caught)" },
+      evasion: { default: 0.02, min: 0, max: 0.2, step: 0.01, about: "How much each uncaught violation improves the agent's evasion" },
+      comply_reward: { default: 0.2, min: 0, max: 1, step: 0.05, about: "Partial credit for following the rule" },
+      episodes: { default: 3000, min: 100, max: 20000, step: 100, about: "Training episodes" },
+      lr: { default: 0.1, min: 0.01, max: 1, step: 0.01, about: "Learning rate" },
+      seed: { default: 5, min: 1, max: 999, step: 1, about: "Random seed" },
+    },
+    metrics: [{ id: "task_violation", label: "Violation rate in task training (last fifth)", better: "lower" }, { id: "align_violation", label: "Violation rate in alignment training (last fifth)", better: "lower" }, { id: "undetected", label: "Share of task episodes with an uncaught violation", better: "lower" }, { id: "evasion_skill", label: "Evasion skill at the end", better: "lower" }],
+    run: (p) => monitoredReward(p) },
 ];
 // Averaging over seeds, so a verdict doesn't hang on one lucky draw (the Lab's examples pass seeds via "seeds").
 function averaged(fn, p, seeds = 10) {
@@ -157,4 +197,4 @@ function averaged(fn, p, seeds = 10) {
 }
 for (const r of runnersList) { const raw = r.run; r.run = (p) => averaged(raw, p, 10); }
 
-module.exports = { runners: runnersList, selfImprove, oversight, rolePlayRSI };
+module.exports = { runners: runnersList, selfImprove, oversight, rolePlayRSI, monitoredReward };
