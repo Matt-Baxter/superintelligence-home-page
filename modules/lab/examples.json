@@ -644,6 +644,56 @@
      "weight": 20
     }
    ]
+  },
+  {
+   "id": "verified-harness-rules",
+   "title": "A verified harness whose rules improve across runs",
+   "concept": "concept:recursive-self-improvement",
+   "topics": [
+    "topic:recursive-self-improvement",
+    "topic:automating-ai-research"
+   ],
+   "source": {
+    "title": "Anydev-Auto: A Self-Improving System, from Human-in-the-Loop to Fully Automatic. Recursive Self-Improvement for AI Inference Infrastructure",
+    "url": "https://arxiv.org/abs/2612.10445",
+    "via": "daily paper watcher, Dec 8, 2026"
+   },
+   "idea": "A coding agent asked to speed up the software a model runs on tends to fail in mundane ways: it gives up on a promising change after a setup error, trusts a single lucky timing, or stops too early. The paper wraps the agent in a harness with a verifier that checks the evidence after each measurement and decides when the run may end, and then, across runs, turns the gaps found in finished runs into new harness rules. The self-improvement is in the rules around the agent, not in the agent's weights.",
+   "reproduce": {
+    "runner": "verified-harness-rsi",
+    "params": {
+     "verify": 1,
+     "rsi": 1,
+     "runs": 6,
+     "budget": 40,
+     "noise": 0.1,
+     "setup_fail": 1,
+     "patience": 4,
+     "seed": 11
+    },
+    "expect": "On a synthetic runtime of 24 candidate changes, the full system (verifier plus rules carried across runs) ends its sixth run about 3.8x faster than baseline with no slower changes kept. The worker alone reaches about 2.2x and keeps about one change that is actually slower; the verifier alone removes most of those false wins but barely moves the speed-up (about 2.3x). Carrying rules across runs is what moves the speed-up: the worker with rules but no verifier reaches about 5.7x, higher than the full system, because the verifier's extra timings spend budget, though it still keeps about 0.2 slower changes per run. With no setup errors at all (setup_fail 0) the full system reaches about 4.3x against about 2.8x without rules, so the rules help through skipping known losers as well as retrying setup errors. At toy scale the verifier buys correctness; the cross-run rules buy speed."
+   },
+   "hypothesis": {
+    "statement": "Ours, chosen before running it: with twice the budget per run (80 attempts), the verifier's extra timings stop being the binding cost, so the full system's final speed-up rises by at least 1.5x over the default run.",
+    "params": {
+     "budget": 80
+    },
+    "predict": {
+     "metric": "speedup",
+     "direction": "up",
+     "delta": 1.5
+    }
+   },
+   "criteria": [
+    {
+     "metric": "speedup",
+     "weight": 60
+    },
+    {
+     "metric": "false_accepts",
+     "weight": 40
+    }
+   ]
   }
  ]
 }

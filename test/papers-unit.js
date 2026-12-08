@@ -23,7 +23,13 @@ ok(JSON.stringify(rq(1, 3)) === JSON.stringify(refine), "role-play self-improvem
 ok(fixed.bad_rate > fixed.start_rate, `with fixed repair rules, wrong-artifact repairs cause drift (${fixed.start_rate} -> ${fixed.bad_rate})`);
 ok(refine.bad_rate < fixed.bad_rate - 0.1 && refine.rules_right > fixed.rules_right, `refining its own rules cuts the bad-reply rate (${fixed.bad_rate} -> ${refine.bad_rate})`);
 ok(loose.rules_right < refine.rules_right, `a looser edit bound makes rules thrash rather than settle (${refine.rules_right} at 3, ${loose.rules_right} at 6)`);
-const ex = ["rsi-hidden-evals", "rrsi-edit-budget", "oversight-recompute", "cosine-sae", "roleplay-bounded-rsi"].map((id) => [id, L.runExample(id)]);
+const vh = P.runners.find((r) => r.id === "verified-harness-rsi"), vq = (p) => vh.run({ verify: 1, rsi: 1, runs: 6, budget: 40, noise: 0.1, setup_fail: 1, patience: 4, seed: 11, ...p }).metrics;
+const vFull = vq({}), vWorker = vq({ verify: 0, rsi: 0 }), vVerify = vq({ rsi: 0 }), vRules = vq({ verify: 0 });
+ok(JSON.stringify(vq({})) === JSON.stringify(vFull), "verified-harness toy is deterministic");
+ok(vVerify.false_accepts < vWorker.false_accepts - 0.5 && vFull.false_accepts <= vRules.false_accepts, `the verifier cuts kept changes that are actually slower (${vWorker.false_accepts} -> ${vVerify.false_accepts})`);
+ok(vFull.speedup > vVerify.speedup + 1 && vRules.speedup > vWorker.speedup + 1, `rules carried across runs are what raise the speed-up (${vVerify.speedup}x -> ${vFull.speedup}x with the verifier)`);
+ok(vWorker.budget_used < vVerify.budget_used, `the worker alone stops early; the verifier runs to the end of the budget (${vWorker.budget_used} vs ${vVerify.budget_used} attempts)`);
+const ex = ["rsi-hidden-evals", "rrsi-edit-budget", "oversight-recompute", "cosine-sae", "roleplay-bounded-rsi", "verified-harness-rules"].map((id) => [id, L.runExample(id)]);
 ok(ex.every(([, r]) => r.example.source && /^https:\/\/arxiv\.org\/abs\/\d{4}\.\d{4,5}$/.test(r.example.source.url)), "every paper example links its arXiv source");
 ok(ex.filter(([, r]) => !r.verdict.supported).map(([id]) => id).join() === "rrsi-edit-budget,roleplay-bounded-rsi", "the edit-budget and looser-bound hypotheses are kept as refuted at toy scale");
 console.log(`\npapers unit: ${pass} passed, ${fail} failed`); process.exit(fail ? 1 : 0);

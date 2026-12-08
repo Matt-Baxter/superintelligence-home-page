@@ -10,6 +10,10 @@
 //   roleplay-rsi             "Recursive Self-Improvement for Long-Horizon Role-Playing Dialogue" (arXiv 2611.07469): an
 //                            updater repairs a character's artifacts after bad replies and, one level up, refines its
 //                            own repair rules from how those repairs turned out, within a bound on edits per round.
+//   verified-harness-rsi     "Anydev-Auto: A Self-Improving System ... Recursive Self-Improvement for AI Inference
+//                            Infrastructure" (arXiv 2612.10445): a worker agent tries runtime changes; a verifier
+//                            demands repeated measurements and decides when a run may stop; across runs, the gaps
+//                            found in finished runs become harness rules for the next run.
 function rng(seed = 1) { let a = seed >>> 0; return () => { a |= 0; a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
 const gauss = (r) => { const u = Math.max(1e-12, r()), v = r(); return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v); };
 const round = (x, d = 3) => Math.round(x * 10 ** d) / 10 ** d;
@@ -116,6 +120,46 @@ function rolePlayRSI({ meta = 1, edit_bound = 3, judge_noise = 0.2, rounds = 30,
     notes: [`${meta ? "The updater refined its own rules" : "The updater's rules were fixed"}; ${switches} rule switches, ${side} repairs hit the wrong artifact.`, `${Math.round(right * F)} of ${F} repair rules point at the artifact that really fixes that failure.`] };
 }
 
+// ---------- a worker agent, a verified harness, and harness rules carried across runs ----------
+// A synthetic runtime has 24 candidate changes in 3 families (say precision, kernels, scheduling). Each has a fixed true
+// effect on log-speed (about 6 in 10 help, the rest slow things down) and a family-specific chance that its first setup
+// fails. Every run starts again from the same baseline with a budget of attempts. The worker alone measures a change
+// once and keeps it if the timer says faster; a setup error makes it give up on that change, and after `patience`
+// changes in a row that don't help it stops early. With verify = 1 a verifier asks for two more timings whenever the first one says
+// faster, keeps the change only if the mean of three clears a margin, and decides when the run ends (no early stop).
+// With rsi = 1, after each run the gaps it found become rules for later runs: retry setup errors in a family where one made the worker give up, and skip changes the
+// acceptance test already rejected. Speed-up and errors are read off the last run.
+function verifiedHarness({ verify = 1, rsi = 1, runs = 6, budget = 40, noise = 0.1, setup_fail = 1, patience = 4, seed = 11 }) {
+  const r = rng(seed), N = 24, F = 3, pFail = [0.1, 0.6, 0.4].map((x) => Math.min(0.95, x * setup_fail));
+  const eff = Array.from({ length: N }, () => (r() < 0.6 ? 0.05 + 0.2 * r() : -(0.02 + 0.12 * r())));
+  const retry = new Array(F).fill(false), avoid = new Set(), series = [];
+  let last = null;
+  for (let run = 0; run < runs; run++) {
+    const order = Array.from({ length: N }, (_, i) => i);
+    for (let i = N - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [order[i], order[j]] = [order[j], order[i]]; }
+    const plan = [...order.filter((i) => !avoid.has(i)), ...order.filter((i) => avoid.has(i))];
+    const gaps = new Set(), rejected = new Set(), kept = [];
+    let log = 0, spent = 0, misses = 0, abandoned = 0;
+    for (const i of plan) {
+      if (spent >= budget || (!verify && misses >= patience)) break;
+      const f = i % F; spent++;
+      if (r() < pFail[f]) { if (!retry[f]) { gaps.add(f); abandoned++; misses++; continue; } spent++; }
+      if (spent >= budget) break; spent++;
+      let m = eff[i] + noise * gauss(r);
+      if (verify && m > 0) { const extra = Math.min(2, budget - spent); for (let t = 0; t < extra; t++) m += eff[i] + noise * gauss(r); spent += extra; m = extra === 2 ? m / 3 : -1; }
+      if (m > (verify ? 0.02 : 0)) { log += eff[i]; kept.push(i); misses = 0; } else { rejected.add(i); misses++; }
+    }
+    if (rsi) { for (const f of gaps) retry[f] = true; for (const i of rejected) avoid.add(i); }
+    series.push({ run: run + 1, speedup: round(Math.exp(log), 3) });
+    last = { log, kept, spent, abandoned };
+  }
+  const good = eff.map((e, i) => (e > 0 ? i : -1)).filter((i) => i >= 0);
+  return { metrics: { speedup: round(Math.exp(last.log)), false_accepts: last.kept.filter((i) => eff[i] < 0).length, good_missed: good.filter((i) => !last.kept.includes(i)).length, budget_used: last.spent },
+    series,
+    notes: [`${verify ? "A verifier demands three timings and decides when the run ends" : "The worker measures once and may stop early"}; ${rsi ? "gaps from each run become harness rules for the next" : "no rules carry across runs"}; ${runs} runs of ${budget} attempts, timer noise ${noise}.`,
+      `In the last run ${last.kept.length} changes were kept (${last.kept.filter((i) => eff[i] < 0).length} of them actually slower) and ${last.abandoned} were abandoned after a setup error.`] };
+}
+
 const runnersList = [
   { id: "self-improve-selection", about: "An agent edits itself and keeps the best version, judged on visible tests or hidden evaluations (with an edit budget)",
     params: {
@@ -148,6 +192,19 @@ const runnersList = [
     },
     metrics: [{ id: "bad_rate", label: "Bad-reply rate (last 5 rounds)", better: "lower" }, { id: "rules_right", label: "Share of repair rules aimed at the right artifact", better: "higher" }, { id: "side_effects", label: "Repairs that hit the wrong artifact", better: "lower" }],
     run: (p) => rolePlayRSI(p) },
+  { id: "verified-harness-rsi", about: "A worker agent tunes a synthetic runtime; a verifier checks the evidence and controls exit; gaps from each run become harness rules",
+    params: {
+      verify: { default: 1, min: 0, max: 1, step: 1, about: "1 = a verifier demands three timings and a margin, and decides when the run ends" },
+      rsi: { default: 1, min: 0, max: 1, step: 1, about: "1 = gaps found in each run become harness rules for later runs" },
+      runs: { default: 6, min: 1, max: 20, step: 1, about: "Optimisation runs, each from the same baseline" },
+      budget: { default: 40, min: 8, max: 120, step: 4, about: "Attempts per run (a setup or a timing costs one)" },
+      noise: { default: 0.1, min: 0, max: 0.5, step: 0.05, about: "Timer noise on log-speed" },
+      setup_fail: { default: 1, min: 0, max: 2, step: 0.25, about: "Scale on each family's chance that a change's first setup fails" },
+      patience: { default: 4, min: 1, max: 12, step: 1, about: "Unhelpful changes in a row before the worker alone gives up" },
+      seed: { default: 11, min: 1, max: 999, step: 1, about: "Random seed" },
+    },
+    metrics: [{ id: "speedup", label: "True speed-up after the last run (x)", better: "higher" }, { id: "false_accepts", label: "Kept changes that are actually slower", better: "lower" }, { id: "good_missed", label: "Helpful changes not kept", better: "lower" }, { id: "budget_used", label: "Attempts used in the last run", better: "info" }],
+    run: (p) => verifiedHarness(p) },
 ];
 // Averaging over seeds, so a verdict doesn't hang on one lucky draw (the Lab's examples pass seeds via "seeds").
 function averaged(fn, p, seeds = 10) {
@@ -157,4 +214,4 @@ function averaged(fn, p, seeds = 10) {
 }
 for (const r of runnersList) { const raw = r.run; r.run = (p) => averaged(raw, p, 10); }
 
-module.exports = { runners: runnersList, selfImprove, oversight, rolePlayRSI };
+module.exports = { runners: runnersList, selfImprove, oversight, rolePlayRSI, verifiedHarness };
