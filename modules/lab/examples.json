@@ -644,6 +644,58 @@
      "weight": 20
     }
    ]
+  },
+  {
+   "id": "frozen-weights-heldout",
+   "title": "Self-improvement with frozen weights: shared edits versus task-specific patches",
+   "concept": "concept:recursive-self-improvement",
+   "topics": [
+    "topic:recursive-self-improvement"
+   ],
+   "source": {
+    "title": "R$^2$SI: Recursive Robot Self-Improvement for Generalizable Embodied Agents",
+    "url": "https://arxiv.org/abs/2612.11024",
+    "via": "daily paper watcher, Dec 9, 2026"
+   },
+   "idea": "The model's weights never change. Instead a recursion agent edits what surrounds it, the shared instructions, tools and execution settings, tries several candidate edits, and keeps one only if it scores better on a set of development tasks. Whether that is self-improvement or just tuning to the development set shows up on held-out tasks: an edit that teaches something general carries over, a patch that fixes one development task's quirk does not, and every patch makes the shared artifact longer.",
+   "reproduce": {
+    "runner": "frozen-weights-rsi",
+    "params": {
+     "dev_tasks": 8,
+     "patch_share": 0.4,
+     "trials": 10,
+     "capacity": 10,
+     "rounds": 40,
+     "proposals": 6,
+     "seed": 11
+    },
+    "expect": "Held-out success rises from about 0.09 to about 0.29 while development success reaches about 0.71: the edits help, but much of the development gain (a gap of about 0.42) comes from task-specific patches that don't carry over. (With general edits only, patch_share 0, held-out success reaches about 0.43 and the gap is about 0.02; with 24 development tasks instead of 8 the gap narrows to about 0.17.)"
+   },
+   "hypothesis": {
+    "statement": "Ours: scoring each candidate edit with 40 attempts per development task instead of 10 makes selection less noisy, so held-out success rises by at least 0.03.",
+    "params": {
+     "trials": 40
+    },
+    "predict": {
+     "metric": "heldout",
+     "direction": "up",
+     "delta": 0.03
+    }
+   },
+   "criteria": [
+    {
+     "metric": "heldout",
+     "weight": 50
+    },
+    {
+     "metric": "gap",
+     "weight": 30
+    },
+    {
+     "metric": "patches",
+     "weight": 20
+    }
+   ]
   }
  ]
 }

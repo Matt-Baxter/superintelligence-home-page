@@ -23,7 +23,13 @@ ok(JSON.stringify(rq(1, 3)) === JSON.stringify(refine), "role-play self-improvem
 ok(fixed.bad_rate > fixed.start_rate, `with fixed repair rules, wrong-artifact repairs cause drift (${fixed.start_rate} -> ${fixed.bad_rate})`);
 ok(refine.bad_rate < fixed.bad_rate - 0.1 && refine.rules_right > fixed.rules_right, `refining its own rules cuts the bad-reply rate (${fixed.bad_rate} -> ${refine.bad_rate})`);
 ok(loose.rules_right < refine.rules_right, `a looser edit bound makes rules thrash rather than settle (${refine.rules_right} at 3, ${loose.rules_right} at 6)`);
-const ex = ["rsi-hidden-evals", "rrsi-edit-budget", "oversight-recompute", "cosine-sae", "roleplay-bounded-rsi"].map((id) => [id, L.runExample(id)]);
+const fw = P.runners.find((r) => r.id === "frozen-weights-rsi"), fq = (o) => fw.run({ dev_tasks: 8, patch_share: 0.4, trials: 10, capacity: 10, rounds: 40, proposals: 6, seed: 11, ...o }).metrics;
+const fBase = fq({}), fGeneral = fq({ patch_share: 0 }), fWide = fq({ dev_tasks: 24 });
+ok(JSON.stringify(fq({})) === JSON.stringify(fBase), "frozen-weights self-improvement toy is deterministic");
+ok(fBase.heldout > fBase.start_heldout + 0.1, `edits to the shared artifact lift held-out success with the model frozen (${fBase.start_heldout} -> ${fBase.heldout})`);
+ok(fBase.gap > fGeneral.gap + 0.2 && fGeneral.heldout > fBase.heldout, `task-specific patches open a development/held-out gap and cost held-out success (gap ${fGeneral.gap} -> ${fBase.gap})`);
+ok(fWide.gap < fBase.gap - 0.1, `more development tasks narrow the gap (${fBase.gap} at 8, ${fWide.gap} at 24)`);
+const ex = ["rsi-hidden-evals", "rrsi-edit-budget", "oversight-recompute", "cosine-sae", "roleplay-bounded-rsi", "frozen-weights-heldout"].map((id) => [id, L.runExample(id)]);
 ok(ex.every(([, r]) => r.example.source && /^https:\/\/arxiv\.org\/abs\/\d{4}\.\d{4,5}$/.test(r.example.source.url)), "every paper example links its arXiv source");
-ok(ex.filter(([, r]) => !r.verdict.supported).map(([id]) => id).join() === "rrsi-edit-budget,roleplay-bounded-rsi", "the edit-budget and looser-bound hypotheses are kept as refuted at toy scale");
+ok(ex.filter(([, r]) => !r.verdict.supported).map(([id]) => id).join() === "rrsi-edit-budget,roleplay-bounded-rsi,frozen-weights-heldout", "the edit-budget, looser-bound and more-trials hypotheses are kept as refuted at toy scale");
 console.log(`\npapers unit: ${pass} passed, ${fail} failed`); process.exit(fail ? 1 : 0);

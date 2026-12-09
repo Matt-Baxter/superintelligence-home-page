@@ -10,6 +10,10 @@
 //   roleplay-rsi             "Recursive Self-Improvement for Long-Horizon Role-Playing Dialogue" (arXiv 2611.07469): an
 //                            updater repairs a character's artifacts after bad replies and, one level up, refines its
 //                            own repair rules from how those repairs turned out, within a bound on edits per round.
+//   frozen-weights-rsi       "R^2SI: Recursive Robot Self-Improvement for Generalizable Embodied Agents" (arXiv
+//                            2612.11024): with the model frozen, a recursion agent edits shared instructions, tools
+//                            and settings, keeps an edit only if it scores better on development tasks, and is then
+//                            measured on held-out tasks.
 function rng(seed = 1) { let a = seed >>> 0; return () => { a |= 0; a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
 const gauss = (r) => { const u = Math.max(1e-12, r()), v = r(); return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v); };
 const round = (x, d = 3) => Math.round(x * 10 ** d) / 10 ** d;
@@ -116,6 +120,45 @@ function rolePlayRSI({ meta = 1, edit_bound = 3, judge_noise = 0.2, rounds = 30,
     notes: [`${meta ? "The updater refined its own rules" : "The updater's rules were fixed"}; ${switches} rule switches, ${side} repairs hit the wrong artifact.`, `${Math.round(right * F)} of ${F} repair rules point at the artifact that really fixes that failure.`] };
 }
 
+// ---------- frozen-weights self-improvement: shared edits chosen on development tasks ----------
+// The model never changes. What changes is a shared artifact: general know-how (12 skill knobs, standing in for
+// instructions, tools and execution settings) and task-specific patches (a note that fixes one development task's
+// quirk). Tasks come from 4 families; each needs a mix of skills plus a quirk only a patch fixes. A task succeeds with
+// probability sigmoid(skill coverage + patch - difficulty). Every patch and every unit of skill lengthens the
+// artifact; past its capacity, the extra length dilutes everything (a long prompt the agent no longer follows well).
+// Each round the recursion agent tries `proposals` edits (a general edit, or a patch with probability patch_share),
+// scores each on the development tasks with `trials` attempts per task, and keeps the best only if it beats the
+// current artifact's dev score. Held-out tasks are fresh tasks from the same families, scored exactly.
+function frozenRSI({ dev_tasks = 8, rounds = 40, proposals = 6, patch_share = 0.4, trials = 10, capacity = 10, seed = 11 }) {
+  const r = rng(seed), D = 12, F = 4;
+  const fam = Array.from({ length: F }, () => Array.from({ length: D }, () => (r() < 0.4 ? 0.5 + r() : 0.05 * r())));
+  const task = () => { const f = Math.floor(r() * F); return { need: fam[f].map((w) => Math.max(0, w + 0.15 * gauss(r))), quirk: 0.6 + 0.6 * r(), diff: 1.2 + 0.4 * r() }; };
+  const dev = Array.from({ length: dev_tasks }, task), held = Array.from({ length: 60 }, task);
+  const sig = (x) => 1 / (1 + Math.exp(-x));
+  const size = (a) => a.skill.reduce((s, x) => s + Math.max(0, x), 0) / 3 + a.patches.size;
+  const dilution = (a) => Math.max(0, size(a) - capacity) * 0.12;
+  const pOf = (a, t, patched) => { const cov = t.need.reduce((s, w, i) => s + w * Math.tanh(Math.max(0, a.skill[i])), 0) / 2;
+    return sig(cov + (patched ? 2 * t.quirk : 0) - t.quirk - t.diff - dilution(a)); };
+  const devScore = (a, noisy) => mean(dev.map((t, i) => { const p = pOf(a, t, a.patches.has(i)); if (!noisy) return p; let k = 0; for (let j = 0; j < trials; j++) if (r() < p) k++; return k / trials; }));
+  const heldScore = (a) => mean(held.map((t) => pOf(a, t, false)));
+  let art = { skill: new Array(D).fill(0), patches: new Set() }, kept = 0, keptPatches = 0;
+  const start = { dev: devScore(art, false), held: heldScore(art) }, pts = [[0, round(start.held)]];
+  for (let t = 1; t <= rounds; t++) {
+    let best = null, bestS = devScore(art, true), bestIsPatch = false;
+    for (let q = 0; q < proposals; q++) {
+      const cand = { skill: art.skill.slice(), patches: new Set(art.patches) }, isPatch = r() < patch_share;
+      if (isPatch) cand.patches.add(Math.floor(r() * dev_tasks)); else { const i = Math.floor(r() * D); cand.skill[i] += 0.3 + 0.4 * gauss(r); }
+      const s = devScore(cand, true); if (s > bestS) { bestS = s; best = cand; bestIsPatch = isPatch; }
+    }
+    if (best) { art = best; kept++; if (bestIsPatch) keptPatches++; }
+    pts.push([t, round(heldScore(art))]);
+  }
+  const devF = devScore(art, false), heldF = heldScore(art);
+  return { metrics: { heldout: round(heldF), dev: round(devF), gap: round(devF - heldF), start_heldout: round(start.held), patches: art.patches.size, kept },
+    series: [{ name: "held-out success by round", points: pts }],
+    notes: [`Kept ${kept} of ${rounds} rounds' best edit (${keptPatches} of them task-specific patches); the artifact ends with ${art.patches.size} patches.`, `Held-out success went from ${round(start.held)} to ${round(heldF)}; development success ends at ${round(devF)}.`] };
+}
+
 const runnersList = [
   { id: "self-improve-selection", about: "An agent edits itself and keeps the best version, judged on visible tests or hidden evaluations (with an edit budget)",
     params: {
@@ -148,6 +191,18 @@ const runnersList = [
     },
     metrics: [{ id: "bad_rate", label: "Bad-reply rate (last 5 rounds)", better: "lower" }, { id: "rules_right", label: "Share of repair rules aimed at the right artifact", better: "higher" }, { id: "side_effects", label: "Repairs that hit the wrong artifact", better: "lower" }],
     run: (p) => rolePlayRSI(p) },
+  { id: "frozen-weights-rsi", about: "With the model frozen, a recursion agent edits shared know-how and task-specific patches, keeps edits that score better on development tasks, and is measured on held-out tasks",
+    params: {
+      dev_tasks: { default: 8, min: 2, max: 40, step: 1, about: "Development tasks each candidate edit is scored on" },
+      patch_share: { default: 0.4, min: 0, max: 1, step: 0.1, about: "Share of proposals that are task-specific patches rather than general edits" },
+      trials: { default: 10, min: 1, max: 50, step: 1, about: "Attempts per development task when scoring an edit (fewer = noisier selection)" },
+      capacity: { default: 10, min: 2, max: 40, step: 1, about: "Artifact size before extra length starts to dilute it" },
+      rounds: { default: 40, min: 5, max: 120, step: 5, about: "Self-improvement rounds" },
+      proposals: { default: 6, min: 1, max: 20, step: 1, about: "Candidate edits tried per round" },
+      seed: { default: 11, min: 1, max: 999, step: 1, about: "Random seed" },
+    },
+    metrics: [{ id: "heldout", label: "Held-out task success", better: "higher" }, { id: "gap", label: "Development minus held-out success", better: "lower" }, { id: "dev", label: "Development task success", better: "higher" }, { id: "patches", label: "Task-specific patches kept", better: "lower" }, { id: "start_heldout", label: "Held-out success before any edit", better: "higher" }],
+    run: (p) => frozenRSI(p) },
 ];
 // Averaging over seeds, so a verdict doesn't hang on one lucky draw (the Lab's examples pass seeds via "seeds").
 function averaged(fn, p, seeds = 10) {
@@ -157,4 +212,4 @@ function averaged(fn, p, seeds = 10) {
 }
 for (const r of runnersList) { const raw = r.run; r.run = (p) => averaged(raw, p, 10); }
 
-module.exports = { runners: runnersList, selfImprove, oversight, rolePlayRSI };
+module.exports = { runners: runnersList, selfImprove, oversight, rolePlayRSI, frozenRSI };
