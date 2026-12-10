@@ -17,20 +17,8 @@
   },
   "crons": [
     {
-      "path": "/api/cron/fetch?slot=0",
-      "schedule": "0 0 * * *"
-    },
-    {
-      "path": "/api/cron/fetch?slot=1",
-      "schedule": "0 6 * * *"
-    },
-    {
-      "path": "/api/cron/fetch?slot=2",
-      "schedule": "0 12 * * *"
-    },
-    {
-      "path": "/api/cron/fetch?slot=3",
-      "schedule": "0 18 * * *"
+      "path": "/api/cron/fetch",
+      "schedule": "7 1 * * *"
     }
   ],
   "headers": [

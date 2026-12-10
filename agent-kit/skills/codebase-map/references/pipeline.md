@@ -4,7 +4,7 @@
 - `harvest({trigger, force, sourceId})` selects active sources whose `next_due_at` has passed (all of them with `force`).
 - Runs 5 at a time; stops starting new fetches after `HARVEST_BUDGET_MS` (45 s). Unreached sources stay due.
 - Each fetch writes a `fetch_runs` row. Success: `failures = 0`, next due = now + `interval_minutes`. Failure: next due = interval × 2^(failures+1), capped at 32×.
-- Triggers: Vercel cron (`/api/cron/fetch?slot=0..3`, four daily jobs), Admin buttons, the local timer (`FETCH_MINUTES`).
+- Triggers: one daily Vercel cron (`/api/cron/fetch`, 01:07 UTC, 45 s budget), the daily pipeline's catch-up for sources it didn't reach (`scripts/harvest.js` in `.github/workflows/daily.yml`, 10 min budget, only with `DATABASE_URL`), Admin buttons, the local timer (`FETCH_MINUTES`).
 - After each run, `prune()` caps `fetch_runs` (2,000) and `admin_audit` (5,000) and deletes expired sessions.
 
 ## 2. Fetching and parsing (`lib/feeds.js`)

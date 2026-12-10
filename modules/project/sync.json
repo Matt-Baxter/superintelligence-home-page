@@ -13,23 +13,47 @@
   },
   "scheduled": [
     {
+      "key": "scheduled:daily-pipeline",
+      "id": "daily-pipeline",
+      "title": "daily-pipeline: fetch catch-up, paper watch, judging quality, advice, check-in and the full check (GitHub Actions, weekdays 02:41 UTC)",
+      "description": "One weekday run after arXiv's announcement and the daily Vercel fetch: stages 1 to 7 in .github/workflows/daily.yml, described in docs/SCHEDULE.md. Replaces paper-watch.yml and daily-check.yml; starts once merged to main.",
+      "labels": [
+        "scheduled",
+        "REQ-001",
+        "REQ-028",
+        "REQ-030"
+      ],
+      "aliases": [
+        "paper-watch.yml",
+        "daily-check.yml"
+      ]
+    },
+    {
       "key": "scheduled:paper-watch",
-      "title": "Daily paper watch and paper-to-code (scheduled agent task)",
-      "description": "Every day at 5:47 AM Central a scheduled agent task finds new papers, runs scripts/watch.js, builds at most one paper-to-code toy and pushes it to a feature/paper-watch-<date> branch (never main). Review those branches; nothing merges on its own. The GitHub Actions workflow .github/workflows/paper-watch.yml runs the watcher with direct arXiv access once it is merged.",
+      "id": "agent-daily-task",
+      "title": "agent-daily-task: paper watch and one paper-to-code toy (scheduled agent task)",
+      "description": "Every day at 5:47 AM Central a scheduled agent task finds new papers, runs scripts/watch.js, builds at most one paper-to-code toy and pushes it to a feature/paper-watch-<date> branch (never main). Review those branches; nothing merges on its own. The GitHub Actions workflow .github/workflows/daily.yml (the daily pipeline) runs the watcher with direct arXiv access once it is merged; after that this task repeats the watching and check-in, so it can be switched off or narrowed to the paper-to-code toy (docs/SCHEDULE.md).",
       "labels": [
         "agent",
         "scheduled",
         "REQ-028"
+      ],
+      "aliases": [
+        "Daily paper watch, buzz and agent check-in"
       ]
     },
     {
       "key": "scheduled:checkin",
-      "title": "Daily agent check-in (scheduled agent task)",
+      "id": "checkin",
+      "title": "checkin: daily agent check-in",
       "description": "After the paper watch, the same scheduled task runs scripts/checkin.js: requirements waiting for both partners' approval, people checks, forecasts that have fallen due, reviews waiting for a person, queued agent jobs and paper-watch branches nobody has reviewed. It reports what is stuck and the next action for each, and moves agent jobs along; it never approves a requirement, merges or deploys.",
       "labels": [
         "agent",
         "scheduled",
         "REQ-030"
+      ],
+      "aliases": [
+        "Daily agent check-in (scheduled agent task)"
       ]
     }
   ]
