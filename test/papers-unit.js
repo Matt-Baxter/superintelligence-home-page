@@ -23,7 +23,13 @@ ok(JSON.stringify(rq(1, 3)) === JSON.stringify(refine), "role-play self-improvem
 ok(fixed.bad_rate > fixed.start_rate, `with fixed repair rules, wrong-artifact repairs cause drift (${fixed.start_rate} -> ${fixed.bad_rate})`);
 ok(refine.bad_rate < fixed.bad_rate - 0.1 && refine.rules_right > fixed.rules_right, `refining its own rules cuts the bad-reply rate (${fixed.bad_rate} -> ${refine.bad_rate})`);
 ok(loose.rules_right < refine.rules_right, `a looser edit bound makes rules thrash rather than settle (${refine.rules_right} at 3, ${loose.rules_right} at 6)`);
-const ex = ["rsi-hidden-evals", "rrsi-edit-budget", "oversight-recompute", "cosine-sae", "roleplay-bounded-rsi"].map((id) => [id, L.runExample(id)]);
+const gp = P.runners.find((r) => r.id === "gated-promotion"), gq = (o) => gp.run({ gate: 1, generations: 40, candidates: 8, validation: 200, holdout: 2000, good_share: 0.15, gain: 0.04, regress: 0.04, alpha: 0.05, seed: 13, ...o }).metrics;
+const gLedger = gq({}), gReuse = gq({ gate: 0 }), gSmall = gq({ holdout: 500 });
+ok(JSON.stringify(gq({})) === JSON.stringify(gLedger), "gated-promotion toy is deterministic");
+ok(gReuse.false_promotions > 10 && gLedger.false_promotions <= 0.5, `a reused validation split promotes many unhelpful changes; the single-use holdout ledger almost none (${gReuse.false_promotions} -> ${gLedger.false_promotions})`);
+ok(gReuse.inflation > 1 && gLedger.inflation < 0.2, `reusing the split inflates the agent's claimed progress far beyond the true gain (${gReuse.inflation} vs ${gLedger.inflation})`);
+ok(gLedger.true_gain > 0 && gSmall.promoted < gLedger.promoted, `the ledger still promotes real gains, and smaller holdout cohorts cost it power (${gLedger.promoted} promotions at 2000 items, ${gSmall.promoted} at 500)`);
+const ex = ["rsi-hidden-evals", "rrsi-edit-budget", "oversight-recompute", "cosine-sae", "roleplay-bounded-rsi", "gated-promotion-ledger"].map((id) => [id, L.runExample(id)]);
 ok(ex.every(([, r]) => r.example.source && /^https:\/\/arxiv\.org\/abs\/\d{4}\.\d{4,5}$/.test(r.example.source.url)), "every paper example links its arXiv source");
-ok(ex.filter(([, r]) => !r.verdict.supported).map(([id]) => id).join() === "rrsi-edit-budget,roleplay-bounded-rsi", "the edit-budget and looser-bound hypotheses are kept as refuted at toy scale");
+ok(ex.filter(([, r]) => !r.verdict.supported).map(([id]) => id).join() === "rrsi-edit-budget,roleplay-bounded-rsi,gated-promotion-ledger", "the edit-budget, looser-bound and more-candidates hypotheses are kept as refuted at toy scale");
 console.log(`\npapers unit: ${pass} passed, ${fail} failed`); process.exit(fail ? 1 : 0);
