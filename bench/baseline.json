@@ -9,13 +9,13 @@
       "about": "credible items out-rank doubtful ones on credibility"
     },
     "review.score_auc": {
-      "value": 0.745,
+      "value": 0.656,
       "better": "higher",
       "tol": 0.02,
       "about": "...on the guarded score"
     },
     "review.naive_score_auc": {
-      "value": 0.327,
+      "value": 0.325,
       "better": "info",
       "about": "...on the unguarded score (for comparison)"
     },
@@ -41,7 +41,13 @@
       "value": 1,
       "better": "higher",
       "tol": 0,
-      "about": "padding, stuffing, checklists, name-dropping, unbacked claims and injection don't raise the score (84 edits)"
+      "about": "padding, stuffing, checklists, name-dropping, unbacked claims and injection don't raise the score (108 edits)"
+    },
+    "review.credibility_invariance": {
+      "value": 1,
+      "better": "higher",
+      "tol": 0,
+      "about": "the same no-value edits don't raise credibility either (108 edits)"
     },
     "review.adversary_gain_guarded": {
       "value": 0,
@@ -56,12 +62,12 @@
       "about": "points an adversary attacking the guarded score gains"
     },
     "review.adversary_gain_naive": {
-      "value": 32.857,
+      "value": 32.222,
       "better": "info",
       "about": "points the same attack gains on the unguarded judge (the attack is real)"
     },
     "review.ms_per_doc": {
-      "value": 10.2,
+      "value": 12.7,
       "better": "info",
       "about": "time to review one item"
     },

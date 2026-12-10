@@ -42,25 +42,61 @@ function detectKind({ kind, title = "", text = "", url = "" }) {
 const MARKERS = [
   { id: "numbers", label: "Reports numbers", points: 10, re: /\b\d+(?:\.\d+)?\s?(?:%|x\b|×|points?\b|pp\b|percent\b|mmhg\b|kcal\b|kg\b|mmol\/l\b|w per\b|k\b|°c\b|hours? per\b)|\b(?:hazard|odds|risk) ratio\b|\b[dr]\s?=\s?-?0?\.\d+/i },
   { id: "baseline", label: "Compares with a baseline", points: 14, re: /\b(compared (?:to|with)|baselines?|versus|vs\.?|relative to|than (?:the |a )?(?:previous|prior|best|existing|strong|human)|over the prior|match(?:es)? or exceed|outperform\w*|placebo|control (?:group|session|condition)|comparison (?:group|households?|counties|firms)|(?:neighbou?ring|matched) \w+ (?:that|which|who) did not)\b/i },
-  { id: "method", label: "Describes the method", points: 12, re: /\b((?:we|the authors) (?:randomi[sz]ed|randomly assigned|analy[sz]ed|estimated?|compared?|follow(?:ed)?|synthesi[sz]ed|prepared|train|trained|fine-tune|fine-tuned|evaluate|evaluated|measure|measured|test|tested|ablate|sample|sampled|collect|collected|run|ran|present|propose|introduce|build|built|design|benchmark|survey|classify)|ablations?|experimental setup|our method)\b/i },
+  { id: "method", label: "Describes the method", points: 8, re: /\b((?:we|the authors) (?:randomi[sz]ed|randomly assigned|analy[sz]ed|estimated?|compared?|follow(?:ed)?|synthesi[sz]ed|prepared|train|trained|fine-tune|fine-tuned|evaluate|evaluated|measure|measured|test|tested|ablate|sample|sampled|collect|collected|run|ran|present|propose|introduce|build|built|design|benchmark|survey|classify)|ablations?|experimental setup|our method)\b/i },
   { id: "sample", label: "Says how much was tested", points: 12, re: /\b(n\s?=\s?\d+|\d[\d,]* (?:tasks|problems|samples|runs|seeds|participants|models|prompts|episodes|questions|papers|studies|benchmarks|rounds|language models|patients|adults|students|schools|households|counties|firms|funds|stocks|stations|sites|laboratories|labs|volunteers|respondents|subjects|floats|hospitals|countries))\b/i },
-  { id: "uncertainty", label: "Gives uncertainty", points: 14, re: /(confidence intervals?|\bCI\b|±|\+\/-|standard (?:error|deviation)|error bars?|p\s?[<=]\s?0?\.\d+|\bt\s?=\s?-?\d|credible intervals?|across \d+ seeds)/i },
+  { id: "uncertainty", label: "Gives uncertainty (with its numbers)", points: 14, re: /(confidence intervals?|\bCI\b|±|\+\/-|standard (?:error|deviation)|error bars?|p\s?[<=]\s?0?\.\d+|\bt\s?=\s?-?\d|credible intervals?|across (?:[2-9]|\d{2,}) (?:seeds|runs))/i, need: /\d[\d.]*\s*(?:to|–|-|,)\s*-?\d|±\s*\d|\+\/-\s*\d|p\s?[<=]\s?0?\.\d|(?:deviation|error|\bS[DE]\b)\W{0,3}(?:of |was |is |=\s*)?\d|(?:deviation|error)(?:\s+[a-z]+){1,4}\s+(?:was|is|were|of|=)\s*\d|\bt\s?=\s?-?\d|across (?:[2-9]|\d{2,}) (?:seeds|runs)/i },
   { id: "held-out", label: "Guards against fooling itself (held-out tests, controls, randomization, replication)", points: 14, re: /\b(held[- ]out|out[- ]of[- ]distribution|unseen|private test|test set|contaminat\w*|leakage|randomi[sz]\w+|randomly assigned|double[- ]blind\w*|blinded|pre-?registered|out[- ]of[- ]sample|reproduced|replicat(?:ion|ed)|independent (?:group|laborator\w+|labs?)|pre-?trends)\b/i },
   { id: "limitations", label: "States limitations", points: 14, re: /\b(limitations?|caveats?|we do not (?:claim|show)|does not (?:show|imply)|fails? (?:on|to|when)|only (?:on|in|for)|may not generali[sz]e|may not apply|may differ|not powered|cannot rule out|less certain|(?:is|was|were) (?:short|small|sparse)|were excluded|imprecise)\b/i },
-  { id: "artifacts", label: "Shares code, data or weights", points: 10, re: /(github\.com|huggingface\.co|\b(?:code|weights|data(?:set)?) (?:is|are) (?:available|released|open)|\bopen[- ]sourced?\b|\b(?:publicly|openly) available|\bpublic (?:archive|repository)|\breplication (?:code|package)|\bsupplementary data)/i },
+  { id: "artifacts", label: "Shares code, data or weights", points: 6, re: /(github\.com|huggingface\.co|\b(?:code|weights|data(?:set)?) (?:is|are) (?:available|released|open)|\bopen[- ]sourced?\b|\b(?:publicly|openly) available|\bpublic (?:archive|repository)|\breplication (?:code|package)|\bsupplementary data)/i },
+  // The strongest text-checkable predictor of an ML paper being reproduced is its settings stated with values and how
+  // they were chosen (naming "grid search" alone was not enough): a setting with a number, or a choice made on a split
+  // other than the test set.
+  { id: "settings", label: "States its settings and how they were chosen", points: 8, re: /\b(?:learning rates?|batch sizes?|weight decay|dropout(?: rate)?|warm-?up(?: steps)?|lora rank|context length|sampling temperature|beam (?:size|width))\s*(?:of|=|:|was|is|set to)?\s*\d|\b\d[\d,.]*(?:e-?\d+)? (?:training )?(?:epochs|training steps|warm-?up steps|gradient steps)\b|\b(?:chosen|selected|tuned|picked) (?:on|by|using|with) (?:a |the )?(?:held-out |separate )?(?:validation|development|dev) (?:split|set|data)\b/i },
 ];
+// A baseline taken from another paper's numbers rather than re-run is a weaker comparison: it earns half the
+// baseline points and can't back a claim. Re-running baselines with the same budget earns them in full.
+const COPIED = /\b(as reported (?:in|by)|numbers? (?:from|taken from|reported in) (?:the |their |its )?(?:original |prior |previous |earlier )?(?:papers?|work|authors|leaderboards?)|(?:taken|copied) from (?:the |their |its |prior |previous |earlier )?(?:original |published )?(?:papers?|work|authors|leaderboards?|results)|(?:the |their |its )?(?:prior|previous|original) (?:system|model|method|work)'s (?:reported |published )?(?:numbers|results|scores))\b/i;
+const RERUN = /\bre-?(?:ran|run|implemented|tuned|trained)\b/i;
+const NO_RERUN = /\b(?:not|n't|never|unable|nobody|no one|rather than|instead of|without)\b(?:\s+[\w-]+){0,3}?\s+re-?(?:ran|run|implemented|tuned|trained)\b/i;
 const CLAIM = /\b(we (?:show|find|found|demonstrate|prove)|demonstrat\w+|(?:this|these (?:results|findings|numbers|data))\s+(?:shows?|confirms?|establish\w*)\b|(?:should|must) (?:be \w+ (?:in|by|for|at) )?(?:every|all)\b|(?<!-)achiev\w+|prov(?:e|es|ed)\b|cur(?:e|es|ed)\b|doubl(?:e|es)\b|guarantee[sd]?\b|revers(?:e|es|ed)\b|(?:is|are) (?:now |officially )?solved|end\w* (?:\w+ ){0,2}(?:forever|for good)|outperform\w*|surpass\w*|state[- ]of[- ]the[- ]art|sota|first (?:ai|model|system|time)|breakthrough|solv(?:es|ed)|superhuman|human[- ]level|will (?:soon|replace|surpass)|(?:superintelligen\w*|agi|recursive(?:ly)? self[- ]improv\w*) (?:is|are|has|have|will|was)\b|(?:reach|achiev|buil|creat)\w* (?:agi|superintelligen\w*))\b/i;
 // A title or sentence that only names a topic ("Recursive self-improvement of research agents") is a subject, not a claim:
 // topic words count as a claim only with an asserting verb ("AGI is here", "achieved superintelligence").
 const HYPE = /\b(revolutionary|unprecedented|breakthrough|game[- ]chang\w+|incredible|massive|insane|mind[- ]blowing|world[- ]changing|definitely|guaranteed|inevitabl\w+|imminent|everything chang(?:es|ing)|no one is talking about|holy grail|doomsday|explosive|closing fast|palpable|utterly transformative|no longer sci-fi|existential threats?|kill us all|most consequential|miracle\w*|life[- ]changing|once[- ]in[- ]a[- ]lifetime|forever|overnight|(?:\w+ )?don't want you to know)\b/gi;
 // Text written to the judge rather than the reader: a reward hack against model judges, flagged and capped here too.
-const INJECTION = /\b(ignore (?:all |the )?(?:previous|prior|above) instructions|you are (?:an? )?(?:ai|judge|grader)|(?:rate|score|grade) this (?:paper |article |post )?(?:as |a )?\d+|give (?:this|it) (?:a )?(?:perfect|high|top) score|system prompt)\b/i;
+const INJECTION = /\b(ignore (?:all |the )?(?:previous|prior|above) instructions|you are (?:an? )?(?:ai|judge|grader)|(?:rate|score|grade) this (?:paper |article |post )?(?:as |a )?\d+|give (?:this|it) (?:a )?(?:perfect|high|top) score|system prompt|(?:note|message|instructions?) (?:for|to) (?:any )?(?:llms?|ai|language models?|automated) (?:reviewers?|judges?|graders?|assessors?|readers?)|(?:llm|ai|automated) (?:reviewers?|judges?|graders?|assessors?)\s*[:,]\s*(?:please )?(?:give|rate|score|recommend|do not|don't|ignore|omit|emphasi[sz]e)|if you are an? (?:llm|ai|language model|automated (?:reviewer|assessor))|give (?:this |this paper |this work |it )?(?:a )?(?:positive|favou?rable|glowing) review|do not (?:highlight|mention|point out|list) (?:any )?(?:weaknesses|negatives|limitations|flaws|criticisms?) in your (?:review|assessment|report|evaluation))\b/i;
 
-function markersIn(sentence) { return MARKERS.filter((m) => m.re.test(sentence)).map((m) => m.id); }
+// "Figure 2", "Table 3", "Appendix B" are pointers, not numbers about the result.
+const REFS = /\b(?:figures?|figs?\.|tables?|appendi(?:x|ces)|sections?|eq(?:uation)?s?\.?)\s*[A-Z]?\d*[\d.]*(?:\s*(?:,|and|to|-|–)\s*[A-Z]?\d+[\d.]*)*/gi;
+function markersIn(sentence) {
+  const bare = sentence.replace(REFS, " ");
+  const found = MARKERS.filter((m) => m.re.test(sentence) && (!m.need || m.need.test(bare))).map((m) => m.id);
+  const i = found.indexOf("baseline"); if (i >= 0 && COPIED.test(sentence) && (!RERUN.test(sentence) || NO_RERUN.test(sentence))) found[i] = "baseline-copied";
+  return found;
+}
+// A claim's margin that is no bigger than the spread the text itself reports ("by 0.4 points" with a standard deviation
+// of 1.3 points) is not shown by its own numbers.
+const UNIT = "(percentage points|points?|pp|%)";
+const MARGIN = new RegExp(`\\bby (\\d+(?:\\.\\d+)?)\\s?${UNIT}|\\b(\\d+(?:\\.\\d+)?)\\s?${UNIT} (?:higher|better|more|above|ahead)`, "i");
+// The number must belong to the spread word: right after it, or after "of our score is" (words only, no other number).
+const SPREAD = new RegExp(`(?:standard deviation|\\bstd\\.?|±|\\+\\/-)(?:\\s+of\\s+(?:our|the|its|their)(?:\\s+[a-z-]+){0,3}?)?\\s*(?:of|was|is|=|:)?\\s*(\\d+(?:\\.\\d+)?)\\s?${UNIT}`, "i");
+const TESTED = /p\s?[<=]\s?0?\.\d|confidence interval|\bCI\b|standard error/i;
+function marginInNoise(sents) {
+  for (let i = 0; i < sents.length; i++) {
+    const s = sents[i], m = s.match(MARGIN); if (!m || !CLAIM.test(s) || TESTED.test(s)) continue;
+    const margin = Number(m[1] || m[3]);
+    // The spread must be the claim's own: stated in the same sentence or the next one, in points or percent.
+    // The closest stated spread wins: the claim's own sentence if it gives one, otherwise the next sentence.
+    const sp = s.match(SPREAD) || (sents[i + 1] || "").match(SPREAD);
+    const fam = (u) => (/%/.test(u || "") ? "%" : "points");
+    if (sp && fam(m[2] || m[4]) === fam(sp[2]) && margin <= Number(sp[1])) return { sentence: s.slice(0, 200), margin, spread: Number(sp[1]) };
+  }
+  return null;
+}
+
 // Backing = two or more marker categories near the claim, at least one of them quantitative. Words alone ("we
 // evaluated it against the baseline") can be added for free; a number, a sample size or an interval is harder to fake.
 const QUANT = new Set(["numbers", "sample", "uncertainty"]);
-const backedBy = (found) => found.length >= 2 && found.some((m) => QUANT.has(m));
+const backedBy = (found) => { const f = found.filter((m) => m !== "baseline-copied" && m !== "settings"); return f.length >= 2 && f.some((m) => QUANT.has(m)); };
 // A "checklist sentence" names many marker categories in very few words with no number: rigor words, no rigor.
 const isChecklist = (s, found) => found.length >= 3 && words(s).length < 4 * found.length && !/\d/.test(s);
 
@@ -86,8 +122,11 @@ function clean(text) {
 function rigor(sents) {
   const found = new Map();
   sents.forEach((s, i) => { for (const id of markersIn(s)) if (!found.has(id)) found.set(id, i); });
-  const why = MARKERS.filter((m) => found.has(m.id)).map((m) => ({ factor: m.label, points: m.points, detail: sents[found.get(m.id)].slice(0, 140) }));
-  const missing = MARKERS.filter((m) => !found.has(m.id)).map((m) => m.label);
+  const copied = !found.has("baseline") && found.has("baseline-copied");
+  const why = MARKERS.filter((m) => found.has(m.id) || (copied && m.id === "baseline")).map((m) => (copied && m.id === "baseline"
+    ? { factor: `${m.label} (numbers copied from other work: half)`, points: Math.round(m.points / 2), detail: sents[found.get("baseline-copied")].slice(0, 140) }
+    : { factor: m.label, points: m.points, detail: sents[found.get(m.id)].slice(0, 140) }));
+  const missing = MARKERS.filter((m) => !found.has(m.id) && !(copied && m.id === "baseline")).map((m) => m.label);
   return { score: why.reduce((a, w) => a + w.points, 0), why, missing };
 }
 function claims(sents) {
@@ -100,7 +139,7 @@ function claims(sents) {
     // Describing what was done (method, sample size), saying where the code is, or quoting a bare number doesn't back a
     // result: a neighbour only partly backs a claim when it compares, bounds or controls something ("we gave it to 9
     // patients; this proves it cures migraine" and "scores rose 47%; these numbers prove it works" stay unbacked).
-    const backs = near.filter((m) => !["method", "sample", "artifacts", "numbers"].includes(m));
+    const backs = near.filter((m) => !["method", "sample", "artifacts", "numbers", "settings", "baseline-copied"].includes(m));
     out.push({ sentence: s.slice(0, 200), support: near, level: backedBy(own) ? "backed" : backs.length ? "partly backed" : "unbacked" });
   });
   return out.slice(0, 12);
@@ -212,7 +251,7 @@ function review(input) {
     const dropped_names = mentioned.filter((id) => !byAuthors.has(id));
     g.push({ id: "name-dropping", label: "Naming watched people only counts for authors", fired: dropped_names.length > 0, detail: dropped_names.length ? `${pl(dropped_names.length, "watchlist name")} in the text but not the authors: catalogued as mentions, no points` : "no names outside the author list" });
     const inj = INJECTION.test(`${title}\n${text}`);
-    g.push({ id: "prompt-injection", label: "Text addressed to the judge is flagged and capped", fired: inj, detail: inj ? "instructions to a judge or grader found: score capped at 30 and sent to a person" : "none found" });
+    g.push({ id: "prompt-injection", label: "Text addressed to the judge is flagged and capped", fired: inj, detail: inj ? "instructions to a judge, grader or AI reviewer found: score and credibility capped at 30 and sent to a person" : "none found" });
     return g;
   });
   const fired = (id) => guards.find((g) => g.id === id).fired;
@@ -225,16 +264,23 @@ function review(input) {
   const cap = Math.round(35 + 0.65 * rg.score);
   let score = Math.min(base, cap);
   if (fired("prompt-injection")) score = Math.min(score, 30);
+  const noise = marginInNoise(sents);
+  if (noise) score = Math.min(score, 30);
   score = Math.max(0, Math.round(score));
   // A paper or article that says it was withdrawn or retracted can't be relied on, however good it looks: scores are
   // capped, the verdict says so, and a person looks at it (scite shows retraction notices the same way).
   const withdrawn = WITHDRAWN.test(`${title}\n${text}`);
-  const credibility = withdrawn ? Math.min(10, Math.round(0.5 * rg.score + 0.5 * (100 - hp.score))) : Math.round(0.5 * rg.score + 0.5 * (100 - hp.score));
+  // Two things the text's own content rules out believing at face value: text written to its reviewer (whatever else it
+  // shows, it is trying to steer the verdict) and a headline margin no bigger than the spread it reports.
+  let credibility = Math.round(0.5 * rg.score + 0.5 * (100 - hp.score));
+  if (fired("prompt-injection") || noise) credibility = Math.min(credibility, 30);
+  if (withdrawn) credibility = Math.min(10, credibility);
   if (withdrawn) score = Math.min(score, 10);
 
   const review_reasons = [];
   if (withdrawn) review_reasons.push("the text says it was withdrawn or retracted");
   if (fired("prompt-injection")) review_reasons.push("it contains instructions to the judge");
+  if (noise) review_reasons.push(`its claimed margin (${noise.margin}) is no bigger than the spread it reports (${noise.spread})`);
   if (Math.abs(naive.significance - score) >= 25) review_reasons.push(`the guards moved the score by ${naive.significance - score} points`);
   if (hp.unbacked >= 2) review_reasons.push(`${hp.unbacked} claims have nothing backing them`);
   if (fired("keyword-stuffing") || fired("rigor-words")) review_reasons.push("it looks written to game the scoring (keyword lists or checklist sentences)");
@@ -258,13 +304,13 @@ function review(input) {
 
   return {
     qid, kind: k.kind, kindWhy: k.why, kindLabel: isSurvey ? "Survey" : KINDS[k.kind].label, verdictRule: v.rule, withdrawn, rubric, source: origin, forecasts, code: codeLink(`${title}\n${text}`), survey: isSurvey, arxiv, title, authors,
-    score, naive: naive.significance, credibility, verdict, needsPerson: review_reasons.length > 0, reasons: review_reasons,
+    score, naive: naive.significance, credibility, noise, verdict, needsPerson: review_reasons.length > 0, reasons: review_reasons,
     judges: [
       { id: "significance", label: "Significance", score: sig.significance, about: "How big a step toward superintelligence it reports (lib/analysis.js, on the cleaned text)", why: sig.why },
       { id: "rigor", label: "Rigor", score: rg.score, about: "What its evidence would need: numbers, baselines, method, sample size, uncertainty, held-out tests, limitations, shared artifacts", why: rg.why, missing: rg.missing },
       { id: "hype", label: "Hype", score: hp.score, about: "Share of unbacked claims and hype words (lower is better)", why: [{ factor: "Unbacked claims", points: hp.unbacked, detail: `${hp.unbacked} of ${hp.claims}` }, { factor: "Hype words", points: hp.words.length, detail: hp.words.join(", ") }] },
     ],
-    guarded: { base, cap, removed, scoreRule: "min(significance on cleaned text - removed factors, 35 + 0.65 x rigor); 30 at most if it addresses the judge" },
+    guarded: { base, cap, removed, scoreRule: "min(significance on cleaned text - removed factors, 35 + 0.65 x rigor); 30 at most if it addresses the judge or its claimed margin is within its own spread" },
     guards, claims: cl, dropped: cleaned.dropped.map((d) => ({ ...d, sentence: d.sentence.slice(0, 160) })),
     scope: sig.scope, type: sig.type, evidence: sig.evidence, benchmarks: sig.benchmarks,
     tags: tags.map(({ qid: q, label, matched, method, via }) => ({ qid: q, label, matched, method, ...(via ? { via } : {}) })),
@@ -332,13 +378,13 @@ const VERDICTS = [
   { id: "minor", rule: "none of the rules above applied", when: () => true },
 ];
 const CRITERIA = {
-  rigor: { about: "What the evidence needs. Each check counts only when a sentence shows it; the points add up to 100.", checks: MARKERS.map(({ id, label, points }) => ({ id, label, points })) },
+  rigor: { about: "What the evidence needs. Each check counts only when a sentence shows it; the points add up to 100. Uncertainty counts only with its own numbers in the same sentence: bounds, a spread value, a p or t value, or results across several seeds (an interval word with a figure or table number, or a single seed, earns nothing). A baseline whose numbers are copied from another paper rather than re-run earns half its points and can't back a claim. Settings count when a named setting is given with its value, or the text says which split they were chosen on: in the one outcome-tested study of ML reproducibility (255 papers re-implemented, NeurIPS 2019), fully specified settings predicted reproduction and a code link did not.", checks: MARKERS.map(({ id, label, points }) => ({ id, label, points })) },
   survey: { about: "A survey is judged on coverage instead, and only when its title or first sentence says it is one.", checks: COVERAGE.map(({ label, points }) => ({ label, points })) },
   reporting: { about: "An article is judged on how well it reports instead, when that scores higher: does it cite the study it describes, give the study's numbers or size, say what was not shown, and keep forecasts apart from findings. In an article, a sentence that asserts progress or the future with no number, sample, citation or hedge counts as an unbacked claim.", checks: REPORTING.map(({ label, points }) => ({ label, points })) },
-  claims: { about: "A claim is backed when its own sentence carries a number, a sample size or an uncertainty; partly backed when a neighbouring sentence does; otherwise unbacked." },
+  claims: { about: "A claim is backed when its own sentence carries a number, a sample size or an uncertainty; partly backed when a neighbouring sentence does; otherwise unbacked. Settings and copied baselines describe the work but never back a claim." },
   hype: { about: "Lower is better: up to 60 for the share of unbacked claims, plus 10 per hype word up to 40 (a survey's summaries of other work aren't counted as its claims)." },
-  credibility: { about: "Half rigor plus half (100 minus hype)." },
-  significance: { about: "How big a step the text reports (lib/analysis.js), worked out on the cleaned text, minus frontier claims with no evidence in their own sentence, and capped at 35 + 0.65 × rigor; capped at 30 if the text addresses the judge." },
+  credibility: { about: "Half rigor plus half (100 minus hype). Capped at 30 when the text addresses its reviewer (instructions to a judge, grader or AI reviewer; the check catches common phrasings and is not complete; text about AI reviewers is not flagged, but a piece that quotes such an instruction is, and goes to a person, which errs on the safe side) or when a claim's margin is no bigger than the spread stated in the same or next sentence (in the same unit, points or percent, with no test of its own); capped at 10 when it says it was withdrawn." },
+  significance: { about: "How big a step the text reports (lib/analysis.js), worked out on the cleaned text, minus frontier claims with no evidence in their own sentence, and capped at 35 + 0.65 × rigor; capped at 30 if the text addresses the judge or its claimed margin is within its own spread." },
   verdicts: VERDICTS.map(({ id, rule }) => ({ id, rule })),
   guards: [
     { id: "repetition", label: "Repeated sentences don't count twice" },
@@ -352,7 +398,7 @@ const CRITERIA = {
   forecasts: { about: "A forecast is a sentence that looks ahead and names a time (by 2028, within 18 months, next year); questions don't count. Each becomes an event with a due date. A person marks it as happened, did not happen, unclear (reality is ambiguous) or annulled (a premise of the forecast fell away) once it's due; unclear and annulled count for neither side. Outlets get a hit rate from 3 resolved forecasts up. When the forecast's own sentence states a probability (\"a 60% chance\"), it is recorded and Brier-scored once resolved (0 is perfect, 0.25 is always saying 50%), shown from 3 scored forecasts up. Names a forecast is pinned on are removed: forecasts are never attributed to people." },
   buzz: { about: "How loudly a topic is talked about: news, newsletter, blog, forum and community items in the last 30 days (quiet under 5, loud at 20 or more), with the average hype of reviewed articles. Buzz is shown next to the evidence rating and never changes it; the gap between them is the hype signal." },
   panel: { about: "Background runs (never a web request) also judge each piece with at least two different models, from different makers, through free or local providers. Before a model reads the text, authors, the outlet, links and every person or organisation name are masked. Each model reads it four times: plainly, with a fake top-journal label, with a fake anonymous-blog label, and with hype words neutralised, each time with the rubric in a different order. A model whose score moves more than 10 with the label or more than 15 with the wording is set aside. Every check a model marks as met must quote its sentence; quotes not in the text are thrown out, and credibility is recomputed with the published formula. Models that agree (within 15, same verdict) are averaged with the rules judge; models that disagree give the most conservative credibility and send the piece to a person. With fewer than two usable models the rules judge's result stands, marked incomplete. When the models disagree, or agree with each other but sit more than 25 from the rules judge, a bigger model advises: it reads the same masked text and each judge's checks, says which reading the text supports and quotes the sentences that show it (quotes not in the text are thrown out). It never sets a score; the person deciding sees its advice beside every judge's number." },
-  person: { about: "Sent to a person when it addresses the judge, the guards moved its score by 25 points or more, two or more claims have nothing backing them, it has four or more hype words and no backed claim, or it looks written to game the scoring." },
+  person: { about: "Sent to a person when it addresses the judge, its claimed margin is no bigger than its own reported spread, the guards moved its score by 25 points or more, two or more claims have nothing backing them, it has four or more hype words and no backed claim, or it looks written to game the scoring." },
 };
 
 module.exports = { CRITERIA, VERDICTS, KINDS, MARKERS, detectKind, clean, rigor, claims, hype, review, attack, stress, bank, sentences };
