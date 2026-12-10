@@ -311,6 +311,15 @@ const story = (p, text) => p.locator('#feed .story', { hasText: text });
   ok((await john.textContent('#status')).includes('Valid'), 'Studio loads a live module view into the editor');
   await john.goto(B + '/m/view?name=capability-snapshot'); await john.waitForSelector('#view .jr-metric');
   ok((await john.textContent('#title')) === 'Capability snapshot' && (await john.$$('#view .jr-story')).length > 0, 'a module view renders from live data');
+  await john.goto(B + '/m/view?name=review-findings'); await john.waitForSelector('#view .jr-af');
+  ok((await john.$$('#view .jr-af-agent')).length === 6 && (await john.textContent('#view .jr-af-label')) === 'Latest findings', 'the Review desk checks render as agents with a findings feed (AgentFindings block)');
+  { const steps = await john.$$eval('#view .jr-af-step', (xs) => xs.map((x) => x.textContent)); ok(steps.length === 6 && steps.every((t) => t && t !== 'All checks done'), 'each check row says in plain words what it looks for');
+    const all = (await john.$$('#view .jr-af-slot:not([data-out])')).length;
+    await john.click('#view .jr-af-agent >> nth=3'); await john.waitForSelector('#view .jr-af-chip');
+    const pressed = await john.$$eval('#view .jr-af-agent[aria-pressed="true"]', (xs) => xs.length);
+    ok(pressed === 1 && (await john.$$('#view .jr-af-slot:not([data-out])')).length <= Math.max(1, all), 'clicking a check shows only its findings, with a chip to show all again');
+    await john.click('#view .jr-af-chip'); ok((await john.$$('#view .jr-af-agent[aria-pressed="true"]')).length === 0, 'the chip clears the filter');
+    const hrefs = await john.$$eval('#view a.jr-af-finding', (xs) => xs.map((x) => x.getAttribute('href'))); ok(hrefs.every((h) => /^\/m\/review#\/doc\/\d+$/.test(h)), 'findings link only to reviews on this site'); }
   const jl = await j(john, '/api/admin/decision/judges'); ok(['weighted-criteria', 'jev', 'clef'].every((id) => jl.judges.some((x) => x.id === id)), 'three judges plugged in: weighted-criteria, JEV, CLEF');
   const wc = await j(john, '/api/admin/decision/judges/weighted-criteria/run', 'POST', jl.sample);
   ok(wc.result.recommendation.entry === 'version-b' && wc.result.totals[0].total === 79.5 && wc.result.totals[1].total === 76, 'weighted-criteria computes transparent totals (79.5 vs 76) and recommends the leader');
@@ -367,7 +376,7 @@ const story = (p, text) => p.locator('#feed .story', { hasText: text });
   console.log('Phone width');
   const ph = await (await b.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2 })).newPage();
   await ph.goto(B); await ph.fill('#username', 'john'); await ph.fill('#password', 'correct-horse-9'); await ph.click('#authBtn'); await ph.waitForSelector('#feed .story');
-  for (const path of ['/', '/story?id=' + sid, '/brief', '/lists', '/sources', '/m/admin', '/m/project', '/m/capabilities', '/m/studio', '/m/decide', '/m/view?name=capability-snapshot', '/m/codemap', '/m/project#/timeline', '/m/learn', '/m/learn#/c/attention', '/m/learn#/how', '/m/knowledge', '/m/lab', '/m/lab#/x/rsi-decision-gym']) { await ph.goto(B + path); await ph.waitForTimeout(600); ok(!(await ph.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1)), 'no sideways scroll: ' + path.split('?')[0]); }
+  for (const path of ['/', '/story?id=' + sid, '/brief', '/lists', '/sources', '/m/admin', '/m/project', '/m/capabilities', '/m/studio', '/m/decide', '/m/view?name=capability-snapshot', '/m/view?name=review-findings', '/m/codemap', '/m/project#/timeline', '/m/learn', '/m/learn#/c/attention', '/m/learn#/how', '/m/knowledge', '/m/lab', '/m/lab#/x/rsi-decision-gym']) { await ph.goto(B + path); await ph.waitForTimeout(600); ok(!(await ph.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1)), 'no sideways scroll: ' + path.split('?')[0]); }
   await ph.goto(B); await ph.waitForSelector('#feed .story'); await ph.screenshot({ path: 'shots/phone-feed.png' });
   await john.goto(B); await john.waitForSelector('#feed .story'); await john.screenshot({ path: 'shots/feed.png', fullPage: true });
   await john.goto(B + '/brief'); await john.waitForSelector('#brief .jr-metric'); await john.screenshot({ path: 'shots/brief.png', fullPage: true });
