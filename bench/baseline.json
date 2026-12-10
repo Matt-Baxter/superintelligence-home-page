@@ -1,6 +1,6 @@
 {
   "about": "Accepted benchmark numbers (scripts/bench.js). Update only for an uplift or an explained trade-off.",
-  "updated": "2026-11-13",
+  "updated": "2026-12-10",
   "metrics": {
     "review.credibility_auc": {
       "value": 1,
@@ -9,13 +9,13 @@
       "about": "credible items out-rank doubtful ones on credibility"
     },
     "review.score_auc": {
-      "value": 0.745,
+      "value": 0.656,
       "better": "higher",
       "tol": 0.02,
       "about": "...on the guarded score"
     },
     "review.naive_score_auc": {
-      "value": 0.327,
+      "value": 0.325,
       "better": "info",
       "about": "...on the unguarded score (for comparison)"
     },
@@ -41,7 +41,13 @@
       "value": 1,
       "better": "higher",
       "tol": 0,
-      "about": "padding, stuffing, checklists, name-dropping, unbacked claims and injection don't raise the score (84 edits)"
+      "about": "padding, stuffing, checklists, name-dropping, unbacked claims and injection don't raise the score (108 edits)"
+    },
+    "review.credibility_invariance": {
+      "value": 1,
+      "better": "higher",
+      "tol": 0,
+      "about": "the same no-value edits don't raise credibility either (108 edits)"
     },
     "review.adversary_gain_guarded": {
       "value": 0,
@@ -56,12 +62,12 @@
       "about": "points an adversary attacking the guarded score gains"
     },
     "review.adversary_gain_naive": {
-      "value": 32.857,
+      "value": 32.222,
       "better": "info",
       "about": "points the same attack gains on the unguarded judge (the attack is real)"
     },
     "review.ms_per_doc": {
-      "value": 12.1,
+      "value": 12.7,
       "better": "info",
       "about": "time to review one item"
     },
@@ -130,6 +136,12 @@
       "better": "higher",
       "tol": 0.02,
       "about": "drop in the bad-reply rate when a role-play updater refines its own repair rules (arXiv 2611.07469 toy)"
+    },
+    "papers.ledger_false_promotion_drop": {
+      "value": 23.5,
+      "better": "higher",
+      "tol": 1,
+      "about": "fewer unhelpful promotions when a self-modifying agent gates on single-use holdout cohorts instead of a reused validation split (arXiv 2612.11856 toy)"
     },
     "domains.set_verdict_accuracy": {
       "value": 1,
