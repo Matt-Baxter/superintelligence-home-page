@@ -26,6 +26,7 @@ CREATE TABLE IF NOT EXISTS project_deps (issue_id INTEGER NOT NULL REFERENCES pr
     // Timeline: when work starts (due_date is when it ends).
     ctx.point("db.schema").addColumns([["project_issues", "start_date", "TEXT"]]);
     ctx.point("http.routes").add((app, deps) => require("./routes")(app, deps));
+    ctx.point("meta.actions").add(require("./actions"));
     ctx.point("ui.nav").add({ href: "/m/project", label: "Project", admin: true, order: 80 });
   },
 };

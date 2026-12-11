@@ -26,6 +26,7 @@ module.exports = {
     const judges = ctx.point("decision.judges");
     for (const id of ["weighted-criteria", "jev", "clef"]) judges.add(require(`./judges/${id}`));
     ctx.point("http.routes").add((app, deps) => require("./routes")(app, deps, JUDGES));
+    ctx.point("meta.actions").add(require("./actions"));
     ctx.point("ui.nav").add({ href: "/m/decide", label: "Decide", admin: true, order: 82 });
     ctx.point("ui.views").add("bakeoff-sample", {
       title: "Bake-off verdict (sample)",

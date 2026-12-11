@@ -23,6 +23,7 @@ CREATE INDEX IF NOT EXISTS idx_learn_jobs_status ON learn_jobs(status, id);
       await db.run("DELETE FROM learn_jobs WHERE status IN ('done','failed','needs-agent') AND published_at IS NULL AND updated_at < ?", cut);
     });
     ctx.point("http.routes").add((app, deps) => require("./routes")(app, deps));
+    ctx.point("meta.actions").add(require("./actions"));
     // Concepts become tags too: concept:<id>, with the words that matched.
     ctx.point("knowledge.taggers").add({ id: "concepts", namespace: "concept", about: "Learn concepts (modules/learn/data/concepts.json terms)",
       tag: (text) => require("./learn").conceptsIn(text).map((c) => ({ qid: `concept:${c.id}`, label: c.name, matched: c.matched, method: "concept-term" })),

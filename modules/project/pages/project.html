@@ -118,14 +118,14 @@
 <div class="pm" id="app" hidden>
   <aside class="pm-side" aria-label="Project views">
     <div class="ws"><i>SI</i> Superintelligence</div>
-    <button class="nv" data-view="mine">My issues <span class="n" data-count="mine"></span></button>
-    <button class="nv" data-view="active">Active <span class="n" data-count="active"></span></button>
-    <button class="nv" data-view="backlog">Backlog <span class="n" data-count="backlog"></span></button>
-    <button class="nv" data-view="all">All issues <span class="n" data-count="all"></span></button>
-    <button class="nv" data-view="board">Board</button>
-    <button class="nv" data-view="timeline">Timeline</button>
-    <button class="nv" data-view="milestones">Milestones</button>
-    <button class="nv" data-view="activity">Activity</button>
+    <button type="button" class="nv" data-view="mine">My issues <span class="n" data-count="mine"></span></button>
+    <button type="button" class="nv" data-view="active">Active <span class="n" data-count="active"></span></button>
+    <button type="button" class="nv" data-view="backlog">Backlog <span class="n" data-count="backlog"></span></button>
+    <button type="button" class="nv" data-view="all">All issues <span class="n" data-count="all"></span></button>
+    <button type="button" class="nv" data-view="board">Board</button>
+    <button type="button" class="nv" data-view="timeline">Timeline</button>
+    <button type="button" class="nv" data-view="milestones">Milestones</button>
+    <button type="button" class="nv" data-view="activity">Activity</button>
     <h2>Milestones</h2><div class="ms-nav" id="msNav"></div>
     <h2>Labels</h2><div class="lb-nav" id="lbNav"></div>
     <p class="small muted hint" style="margin:16px 8px 0"><span class="kbd">C</span> new · <span class="kbd">/</span> search · <span class="kbd">J</span><span class="kbd">K</span> move · <span class="kbd">⌘K</span> commands · <span class="kbd">?</span> all keys</p>
@@ -189,8 +189,8 @@ async function loadMeta() {
   const c = M.counts, sum = (ks) => ks.reduce((a, k) => a + (c[k] || 0), 0);
   $("[data-count=active]").textContent = sum(["todo", "in_progress", "in_review"]) || ""; $("[data-count=backlog]").textContent = c.backlog || "";
   $("[data-count=all]").textContent = sum(Object.keys(c)) || "";
-  $("#msNav").innerHTML = M.milestones.map((m) => `<button class="nv" data-ms="${m.id}"><span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(m.name)}</span><span class="bar" title="${m.done} of ${m.total} done"><span style="width:${m.total ? (100 * m.done) / m.total : 0}%"></span></span></button>`).join("") || '<p class="small muted" style="margin:0 8px">None yet</p>';
-  $("#lbNav").innerHTML = M.labels.map((l) => `<button class="nv" data-lb="${esc(l)}">${label(l)}</button>`).join("") || '<p class="small muted" style="margin:0 8px">None yet</p>';
+  $("#msNav").innerHTML = M.milestones.map((m) => `<button type="button" class="nv" data-ms="${m.id}"><span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(m.name)}</span><span class="bar" title="${m.done} of ${m.total} done"><span style="width:${m.total ? (100 * m.done) / m.total : 0}%"></span></span></button>`).join("") || '<p class="small muted" style="margin:0 8px">None yet</p>';
+  $("#lbNav").innerHTML = M.labels.map((l) => `<button type="button" class="nv" data-lb="${esc(l)}">${label(l)}</button>`).join("") || '<p class="small muted" style="margin:0 8px">None yet</p>';
   $$("#msNav [data-ms]").forEach((b) => (b.onclick = () => { filters.milestone = b.dataset.ms; go("all"); }));
   $$("#lbNav [data-lb]").forEach((b) => (b.onclick = () => { filters.label = b.dataset.lb; go("all"); }));
   const fill = (el, first, list, cur) => { el.innerHTML = `<option value="">${first}</option>` + list.map(([v, t]) => `<option value="${esc(v)}" ${String(v) === String(cur) ? "selected" : ""}>${esc(t)}</option>`).join(""); };

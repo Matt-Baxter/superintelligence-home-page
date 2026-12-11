@@ -20,7 +20,7 @@ module.exports = function mountAdmin(app, { db, feeds, tagger, auth, admin, wrap
       SUM(CASE WHEN r.status = 'error' THEN 1 ELSE 0 END) AS errors, SUM(r.stored) AS stored FROM fetch_runs r
       WHERE r.started_at >= ? GROUP BY r.trigger, SUBSTR(r.started_at, 1, 16) ORDER BY started DESC LIMIT 10`, weekAgo);
     return {
-      engine: db.engine, harvesting: harvester.isRunning(), schedule: process.env.VERCEL ? "Vercel Cron, 4 times a day (00, 06, 12, 18 UTC)" : Number(process.env.FETCH_MINUTES ?? 30) > 0 ? `checks every ${process.env.FETCH_MINUTES ?? 30} min (local)` : "off; harvest from this page",
+      engine: db.engine, harvesting: harvester.isRunning(), schedule: process.env.VERCEL ? "Vercel Cron, once a day (01:07 UTC); the weekday pipeline catches up the rest" : Number(process.env.FETCH_MINUTES ?? 30) > 0 ? `checks every ${process.env.FETCH_MINUTES ?? 30} min (local)` : "off; harvest from this page",
       cronConfigured: !!process.env.CRON_SECRET,
       counts: {
         users: await c("SELECT COUNT(*) AS n FROM users"), admins: await c("SELECT COUNT(*) AS n FROM users WHERE is_admin = 1"),

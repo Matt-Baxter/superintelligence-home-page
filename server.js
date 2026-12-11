@@ -335,4 +335,4 @@ if (require.main === module) {
     if (FETCH_MINUTES > 0) { tick(); setInterval(tick, FETCH_MINUTES * 60e3).unref(); }
   });
 }
-module.exports = { app, db, ingestItems, seedSources, fetchAll, boot, harvester };
+module.exports = { app, db, ingestItems, seedSources, fetchAll, boot, harvester, kernel };

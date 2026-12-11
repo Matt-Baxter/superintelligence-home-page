@@ -9,6 +9,7 @@ module.exports = {
   api: ["/api/ui"], // short alias for this module's routes (docs/NAMING.md)
   setup(ctx) {
     ctx.point("http.routes").add((app, deps) => require("./routes")(app, deps));
+    ctx.point("meta.actions").add(require("./actions"));
     ctx.point("ui.nav").add({ href: "/m/studio", label: "Studio", admin: true, order: 85 });
   },
 };

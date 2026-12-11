@@ -67,4 +67,13 @@ module.exports = [
   { id: "review.dossier", method: "GET", path: "/api/review/dossier/:topic", title: "Topic dossier", effect: "read",
     about: "A traced analysis of one topic: how strong the evidence is, how loud the buzz is (kept separate), contested claims and forecasts.",
     params: [{ name: "topic", in: "path", type: "string", about: "A topic id from the ontology.", example: "reasoning" }], req: ["REQ-031", "REQ-033"], page: "/m/dossier" },
+  { id: "review.samples", method: "GET", path: "/api/review/samples", title: "Sample pieces to try", effect: "read",
+    about: "The synthetic, labelled test pieces the Review page offers as one-click examples (careful papers, hype, keyword stuffing, text addressed to the judge).",
+    req: ["REQ-027"], page: "/m/review" },
+  { id: "review.storyboard", method: "GET", path: "/api/review/dossier/:topic/storyboard", title: "A topic dossier's video storyboard", effect: "read",
+    about: "Only the storyboard of a topic dossier, scene by scene, for the explainer player and its recorder. Public, like concept explainers.",
+    params: [{ name: "topic", in: "path", type: "string", about: "A topic id from the ontology.", example: "reasoning" }], req: ["REQ-031"], page: "/m/explainer" },
+  { id: "review.map", method: "GET", path: "/api/review/map", title: "The superintelligence map", effect: "read",
+    about: "Topics as a map of the field: how many reviews and how much evidence each has, and how they connect in the knowledge graph.",
+    req: ["REQ-031"], page: "/m/map" }
 ];

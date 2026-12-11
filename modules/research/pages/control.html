@@ -119,7 +119,7 @@ function form(d, a) {
   const field = (p) => {
     const id = `f-${a.id}-${p.name}`.replace(/[^\w-]/g, "_"), ph = p.example != null ? ` placeholder="${attr(p.example)}"` : "";
     const input = p.enum ? `<select id="${id}" data-p="${attr(p.name)}" data-in="${p.in}"><option value="">${p.required ? "Choose…" : "(any)"}</option>${p.enum.map((v) => `<option>${attr(v)}</option>`).join("")}</select>`
-      : p.type === "text" ? `<textarea id="${id}" data-p="${attr(p.name)}" data-in="${p.in}"${ph}></textarea>`
+      : ["text", "json", "array"].includes(p.type) ? `<textarea id="${id}" data-p="${attr(p.name)}" data-in="${p.in}"${ph}></textarea>`
       : `<input id="${id}" data-p="${attr(p.name)}" data-in="${p.in}" data-t="${p.type || "string"}" ${p.type === "number" ? 'inputmode="numeric"' : ""}${ph}>`;
     return `<label for="${id}">${esc(p.name)} <span class="hint">${p.in}${p.required ? ", required" : ""}${p.about ? ` · ${esc(p.about)}` : ""}</span>${input}</label>`;
   };
@@ -147,7 +147,12 @@ function build(d, a, msg) {
   for (const el of d.querySelectorAll("[data-p]")) {
     const p = a.params.find((x) => x.name === el.dataset.p), v = el.value.trim();
     if (!v) { if (p.required) miss.push(p.name); continue; }
-    const val = p.type === "number" ? Number(v) : v;
+    // Typed values reach the route as their type: numbers, true/false, and JSON objects or lists (checked here first).
+    let val = v;
+    if (p.type === "number") val = Number(v);
+    else if (p.type === "boolean") val = v === "true";
+    else if (p.type === "json" || p.type === "array") { try { val = JSON.parse(v); } catch { msg.className = "err"; msg.textContent = `${p.name} isn't valid JSON.`; return null; }
+      if (p.type === "array" && !Array.isArray(val)) { msg.className = "err"; msg.textContent = `${p.name} must be a JSON list.`; return null; } }
     if (p.in === "path") path = path.replace(":" + p.name, encodeURIComponent(v)); else if (p.in === "query") query[p.name] = v; else body[p.name] = val;
   }
   const raw = d.querySelector("[data-raw]");

@@ -19,6 +19,7 @@ CREATE INDEX IF NOT EXISTS idx_knowledge_edges_dst ON knowledge_edges(dst);
       await db.run("DELETE FROM knowledge_chunks WHERE story_id NOT IN (SELECT id FROM stories ORDER BY id DESC LIMIT 2000)");
     });
     ctx.point("http.routes").add((app, deps) => require("./routes")(app, deps));
+    ctx.point("meta.actions").add(require("./actions"));
     ctx.point("ui.nav").add({ href: "/m/knowledge", label: "Knowledge", admin: true, order: 86 });
   },
 };
