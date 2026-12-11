@@ -644,6 +644,61 @@
      "weight": 20
     }
    ]
+  },
+  {
+   "id": "gated-promotion-ledger",
+   "title": "Gating self-modification: a reused validation split versus a single-use holdout ledger",
+   "concept": "concept:recursive-self-improvement",
+   "topics": [
+    "topic:recursive-self-improvement"
+   ],
+   "source": {
+    "title": "Constitutional Multi-Order Recursive Self-Improvement: Anytime-Valid Statistical Gating and Sandboxed Meta-Optimization",
+    "url": "https://arxiv.org/abs/2612.11856",
+    "via": "daily paper watcher, Dec 10, 2026"
+   },
+   "idea": "An agent that rewrites itself has to decide, generation after generation, which of its proposed changes to keep. If it scores every candidate on the same validation split and keeps the best whenever it beats the current version, it is running many tests on data it keeps reusing: the winner is often just the luckiest score, and over many generations those lucky wins pile up as claimed progress that isn't real. The paper's answer is a fixed gate the agent cannot edit: each promotion must pass a fresh holdout cohort that is used once and then retired, at a significance level that shrinks with each generation so the total chance of a false promotion stays bounded however long the loop runs. The price is power: real but small improvements are often turned away.",
+   "reproduce": {
+    "runner": "gated-promotion",
+    "params": {
+     "gate": 1,
+     "generations": 40,
+     "candidates": 8,
+     "validation": 200,
+     "holdout": 2000,
+     "good_share": 0.15,
+     "gain": 0.04,
+     "regress": 0.04,
+     "alpha": 0.05,
+     "seed": 13
+    },
+    "expect": "With the holdout ledger, about 3.5 changes are promoted in 40 generations, none of them unhelpful, for a true gain of about 0.14 accuracy points; the agent's own measurements overstate that by about 0.06. (With the reused validation split, gate 0, it promotes almost every generation and about 24 of those promotions do nothing or regress; its true gain is about 0.27, more than the ledger's, but its measurements claim about 2.6, so nearly all of the claimed progress is luck. With holdout cohorts of 500 items instead of 2000, the ledger promotes almost nothing.)"
+   },
+   "hypothesis": {
+    "statement": "Ours: with the holdout ledger, proposing 16 candidates per generation instead of 8 gives the validation step more good changes to pick from, so the true gain rises by at least 0.03.",
+    "params": {
+     "candidates": 16
+    },
+    "predict": {
+     "metric": "true_gain",
+     "direction": "up",
+     "delta": 0.03
+    }
+   },
+   "criteria": [
+    {
+     "metric": "true_gain",
+     "weight": 40
+    },
+    {
+     "metric": "false_promotions",
+     "weight": 30
+    },
+    {
+     "metric": "inflation",
+     "weight": 30
+    }
+   ]
   }
  ]
 }
