@@ -1,0 +1,114 @@
+# daily-pipeline: one scheduled run, one runner, every stage in order. What runs when, the stage ids and their old
+# names (paper-watch.yml, daily-check.yml, the four Vercel fetch crons) are in docs/SCHEDULE.md, the one place to
+# read; test/pipeline-unit.js checks this file and that page agree.
+# When: 02:41 UTC on weekdays, after arXiv's announcement (about 01:00 UTC) and the Vercel fetch (01:07, within the
+# hour), off the top of the hour (GitHub delays or drops runs at :00). Free on public repositories.
+# Secrets (DATABASE_URL, provider keys) are set by a human; agents don't change GitHub settings. Without DATABASE_URL
+# stage 1 is skipped and the rest use a throwaway database, so only the reports are kept.
+# GitHub runs scheduled workflows from the default branch only, so the schedule starts once this file is on main.
+name: Daily pipeline
+on:
+  schedule:
+    - cron: "41 2 * * 1-5"
+  workflow_dispatch: {}
+  push:
+    branches: ["feature/**", "fix/**"]
+permissions:
+  contents: read
+# One run at a time: a manual run never overlaps a scheduled one, so the catch-up can't fetch a feed twice at once.
+concurrency:
+  group: daily-pipeline
+  cancel-in-progress: false
+jobs:
+  pipeline:
+    name: Daily pipeline (stages 1-6)
+    if: github.event_name != 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      SITE_PROFILE: extended
+      DATABASE_URL: ${{ secrets.DATABASE_URL }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - name: "1. Fetch (catch-up): feeds the Vercel fetch didn't reach"
+        run: node scripts/harvest.js
+        env:
+          HARVEST_BUDGET_MS: "600000"
+      - name: "2. Watch (paper-watch): new arXiv papers, judged"
+        run: node scripts/watch.js
+        env:
+          # Judge panel (REQ-034): two models from different makers, set by a human as a repository variable, for
+          # example "groq:llama-3.1-8b-instant,openrouter:google/gemma-3-12b-it:free"; each provider's key is a secret.
+          # Unset, every review is marked "panel incomplete" and the rules judge stands alone.
+          PANEL_MODELS: ${{ vars.PANEL_MODELS }}
+          ADVISOR_MODEL: ${{ vars.ADVISOR_MODEL }}
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+      - name: "3. Judge (quality): judging quality on real reviews"
+        run: node scripts/quality.js
+      - name: "4. Advise (advise): proposals only, a person adopts them"
+        run: node scripts/advise.js
+        env:
+          ADVISOR_MODEL: ${{ vars.ADVISOR_MODEL }}
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+      - name: "5. Report (checkin): who is waiting on what"
+        if: ${{ !cancelled() }}
+        run: node scripts/checkin.js
+      - name: "6. Keep (reports): the day's reports, 14 days"
+        uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: daily-pipeline
+          path: |
+            out/watch/*.md
+            out/checkin/*.md
+            out/quality/*.md
+            out/advice/*.md
+          retention-days: 14
+
+  check:
+    # Stage 7 (full-check). After the pipeline when scheduled; on its own, with no secrets, for a push. Runs even if
+    # the pipeline failed, so a broken feed or a model outage never hides a broken build.
+    name: "7. Check (full-check)"
+    needs: pipeline
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:16
+        env: { POSTGRES_PASSWORD: pg, POSTGRES_DB: si_check }
+        ports: ["5432:5432"]
+        options: --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+    env: { SITE_PROFILE: extended }
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: npm install --no-save playwright && npx playwright install --with-deps chromium
+      - name: Preflight
+        run: npm run preflight
+      - name: Benchmark ratchet
+        run: npm run bench
+      - name: Browser test on SQLite
+        run: |
+          npm run build
+          npm run dev:sample > /tmp/sqlite.log 2>&1 &
+          for i in $(seq 1 30); do curl -sf localhost:3200 >/dev/null && break; sleep 1; done
+          npm test
+      - name: Browser test on Postgres
+        # The password comes from PGPASSWORD (node-postgres reads it), so no credential sits in a URL.
+        env: { DATABASE_URL: "postgres://postgres@localhost:5432/si_check", PGPASSWORD: pg }
+        run: |
+          npm run dev:sample:pg > /tmp/pg.log 2>&1 &
+          for i in $(seq 1 30); do curl -sf localhost:3300 >/dev/null && break; sleep 1; done
+          BASE=http://localhost:3300 npm test
+      - name: Server logs on failure
+        if: failure()
+        run: tail -50 /tmp/sqlite.log /tmp/pg.log || true

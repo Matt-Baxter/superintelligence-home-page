@@ -4,7 +4,7 @@ How this build meets the shared spec ([specs/001-superintelligence-homepage/spec
 
 | REQ | What | Where in the code | Checked by |
 | --- | --- | --- | --- |
-| REQ-001 | 8+ superintelligence sources, 5+ kinds, fetched on a schedule | `lib/sources.json` (11 sources, 5 kinds), `lib/harvest.js`, `vercel.json` crons | unit: "REQ-001: 8+ sources across 5+ kinds" |
+| REQ-001 | 8+ superintelligence sources, 5+ kinds, fetched on a schedule | `lib/sources.json` (11 sources, 5 kinds), `lib/harvest.js`, `vercel.json` cron (daily), `scripts/harvest.js` catch-up in `.github/workflows/daily.yml` | unit: "REQ-001: 8+ sources across 5+ kinds"; unit: pipeline |
 | REQ-002 | Feed newest first; title, sources, topics, link | `server.js` default sort `new`; `storyCard` in `public/js/api.js` | e2e: "REQ-002: the feed is newest first by default" |
 | REQ-003 | Only superintelligence stories | `scope` in `lib/ontology.json`, `scope()` in `lib/analysis.js`, `stories.in_scope`, `storyRows` filter | e2e: "REQ-003 / SC-003" (both); unit: scope checks |
 | REQ-004 | Duplicates grouped into one story | `storyKeys` in `lib/feeds.js`, `addItem` in `lib/harvest.js` | e2e: grouping checks in "Feed" |
@@ -31,7 +31,7 @@ How this build meets the shared spec ([specs/001-superintelligence-homepage/spec
 | REQ-025 | Explainer video and drafts, people publish | `modules/learn` explainer, RSS of published posts | e2e: "Learn" section |
 | REQ-026 | Worked examples, refuted kept, sources, sandbox | `modules/lab` (`examples.json`, `runners.js`, `interp.js`, `papers.js`), `/m/lab`, `/m/arena` | unit: lab, papers; arena demo; e2e: "refuted hypotheses are kept" |
 | REQ-027 | Review desk with anti-gaming guards | `modules/review` (`review.js`, `store.js`), `/m/review`; the checks as agents with a findings feed (`AgentFindings` block, view `review-findings` at `/m/view?name=review-findings`, unit: findings view); transfer beyond AI: `/research/transfer`, [TRANSFER.md](TRANSFER.md) | unit: review (24 checks); review demo; bench `review.*` and `domains.*` (90 synthetic pieces, 16 fields; held-out first run 27/30); research feed test: transfer page |
-| REQ-028 | Daily paper watch | `scripts/watch.js`, `modules/review/watch.json`, `.github/workflows/paper-watch.yml` | unit: watch (5 checks) |
+| REQ-028 | Daily paper watch | `scripts/watch.js`, `modules/review/watch.json`, `.github/workflows/daily.yml` (the daily pipeline) | unit: watch (5 checks); unit: pipeline |
 | REQ-029 | Benchmarks with a ratchet | `scripts/bench.js`, `bench/`; human ground truth: blind labels `/m/labels`, `modules/review/agreement.js` (kappa between people and between the judge and people) | preflight "Benchmarks"; real-data quality report `scripts/quality.js` (unit: quality, 3 checks); unit: agreement (12 checks); research feed test: blind labels (7 checks) |
 | REQ-031 | Topic dossier: traced analysis, blog, posts, video | `modules/review/dossier.js`, `/m/dossier`, `/api/review/dossier/:topic`, worker job `dossier`, `/m/explainer?d=<topic>` | unit: dossier (16 checks); review demo: "Dossier" |
 | REQ-032 | Research site that feeds the feed: public write-ups and an RSS feed another site adds as a source | `modules/research/`, `SITE_PROFILE=research`, `/research`, `/research/feed.xml`, `RESEARCH_PUBLIC` | test: research feed (24 checks, in preflight) |
