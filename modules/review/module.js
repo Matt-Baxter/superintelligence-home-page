@@ -45,5 +45,11 @@ CREATE INDEX IF NOT EXISTS idx_review_blind_user ON review_blind(user_id);
     ctx.point("ui.nav").add({ href: "/m/review", label: "Review", order: 21 });
     ctx.point("ui.nav").add({ href: "/m/labels", label: "Label", order: 22, admin: true });
     ctx.point("ui.nav").add({ href: "/m/map", label: "Map", order: 17 });
+    // The desk's checks as a swarm of agents over the latest reviews (the AgentFindings block), at /m/view?name=review-findings.
+    ctx.point("ui.views").add("review-findings", {
+      title: "Review desk checks",
+      description: "Each guard as an agent over the latest 50 reviews, and what it found: text addressed to the judge, withdrawals, gaming, pieces sent to a person, unbacked frontier claims and name-dropping.",
+      build: (deps) => require("./findings-view").build(deps),
+    });
   },
 };
