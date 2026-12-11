@@ -68,6 +68,18 @@ const list = (xs, n = 8) => xs.slice(0, n).join(", ") + (xs.length > n ? ` … +
   };
   const missingPages = described.filter((a) => a.page && !pageExists(a.page)).map((a) => `${a.id} → ${a.page}`);
   ok(missingPages.length === 0, `every capability's page exists${missingPages.length ? ` (${list(missingPages)})` : ""}`);
+  // The named page really calls the route: its own markup or a script it loads mentions the path (a page the server
+  // renders itself, or a server-built view, is checked by its route or its builder instead).
+  const pageFile = (p) => { const n = p.split("#")[0].split("?")[0].replace(/^\/(m\/)?/, "") || "index";
+    return [path.join(root, "public", `${n}.html`), ...fs.readdirSync(path.join(root, "modules")).map((m) => path.join(root, "modules", m, "pages", `${n}.html`))].find((f) => fs.existsSync(f)); };
+  const loaded = (f) => { const src = fs.readFileSync(f, "utf8");
+    const js = [...src.matchAll(/<script[^>]+src="([^"]+)"/g)].map((m) => m[1]).map((x) => x.startsWith("/js/") ? path.join(root, "public", x) : x.startsWith("/m/") ? path.join(root, "modules", x.split("/")[2].replace(/\.js$/, ""), "pages", x.split("/").pop()) : null).filter((x) => x && fs.existsSync(x));
+    return [src, ...js.map((x) => fs.readFileSync(x, "utf8")), fs.readFileSync(path.join(root, "public", "js", "api.js"), "utf8")].join("\n"); };
+  const misattributed = described.filter((a) => a.page && !/[?]name=/.test(a.page) && !rendered.has(a.page.split("#")[0])).filter((a) => {
+    const f = pageFile(a.page); if (!f) return false; const src = loaded(f), segs = a.path.split("/").filter((x) => x && !x.startsWith(":"));
+    return !src.includes(a.path.split("/:")[0]) && !(src.includes(segs.slice(0, -1).join("/")) && src.includes(segs[segs.length - 1]));
+  }).map((a) => `${a.id} → ${a.page}`);
+  ok(misattributed.length === 0, `each capability's page really calls its route${misattributed.length ? ` (not called: ${list(misattributed)})` : ""}`);
   const withPage = described.filter((a) => a.page).length;
   ok(withPage >= 0.7 * described.length, `most capabilities name the page whose button calls them (${withPage} of ${described.length})`);
 

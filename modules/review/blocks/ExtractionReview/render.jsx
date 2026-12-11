@@ -44,13 +44,14 @@ export default ({ props }) => {
   const [right, setRight] = useState("");
   const [reason, setReason] = useState(reasons[0].label);
   const [status, setStatus] = useState("");
-  const inputRef = useRef(null), markRef = useRef(null), wasOpen = useRef(false);
+  const inputRef = useRef(null), markRef = useRef(null), rootRef = useRef(null), wasOpen = useRef(false);
   const k = doc && field ? `${doc.id}:${field.id}` : "";
 
   useEffect(() => { setOpen(false); setRight(""); setStatus(""); }, [docId, fieldId]);
   useEffect(() => {
     if (open) inputRef.current?.focus({ preventScroll: true });
-    else if (wasOpen.current) markRef.current?.focus({ preventScroll: true });
+    // Shut again: back to Mark as wrong, or, once saved and that button is gone, to the finding in the list.
+    else if (wasOpen.current) (markRef.current || rootRef.current?.querySelector('.jr-exr-field[aria-pressed="true"]'))?.focus({ preventScroll: true });
     wasOpen.current = open;
   }, [open]);
 
@@ -90,7 +91,7 @@ export default ({ props }) => {
   const badge = !field ? "" : flag ? "Marked wrong" : ok[k] ? "Checked" : BADGE[field.kind];
 
   return (
-    <section className="jr-exr" aria-label={props.title || "Extraction review"}>
+    <section ref={rootRef} className="jr-exr" aria-label={props.title || "Extraction review"}>
       <nav aria-label="Documents">
         <ul className="jr-exr-docs">
           {docs.map((d) => (

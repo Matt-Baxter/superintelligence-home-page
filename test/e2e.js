@@ -321,6 +321,7 @@ const story = (p, text) => p.locator('#feed .story', { hasText: text });
     await john.locator('#view .jr-exr-actions button', { hasText: 'Mark as wrong' }).click(); await john.waitForSelector('#view .jr-exr-form');
     await john.fill('#view .jr-exr-input', 'Not met'); await john.click('#view .jr-exr-form button[type=submit]');
     await john.waitForSelector('#view .jr-exr-case'); ok((await john.textContent('#view .jr-exr-cases')).includes('Not met'), 'marking a finding wrong saves a failure case with the right value');
+    ok(await john.evaluate(() => document.activeElement?.matches('.jr-exr-field[aria-pressed="true"]')), 'after saving, focus returns to the finding instead of the page');
     const cs = await j(john, '/api/review/cases'); ok(cs.cases.length >= 1 && /test data/.test(cs.cases[0].proposal), 'the failure case is stored on the server with a proposed synthetic benchmark item'); }
   await john.goto(B + '/m/view?name=review-findings'); await john.waitForSelector('#view .jr-af');
   ok((await john.$$('#view .jr-af-agent')).length === 6 && (await john.textContent('#view .jr-af-label')) === 'Latest findings', 'the Review desk checks render as agents with a findings feed (AgentFindings block)');

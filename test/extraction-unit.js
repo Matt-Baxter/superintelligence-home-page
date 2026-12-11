@@ -6,7 +6,8 @@ const fs = require("node:fs"), os = require("node:os"), path = require("node:pat
 process.env.DATA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), "si-extract-"));
 process.on("exit", () => fs.rmSync(process.env.DATA_DIR, { recursive: true, force: true }));
 process.env.SITE_PROFILE = "extended"; process.env.FETCH_MINUTES = "0";
-delete process.env.DATABASE_URL; delete process.env.POSTGRES_URL;
+// TEST_DATABASE_URL runs the same checks on a throwaway Postgres (it is wiped first); otherwise a throwaway SQLite.
+if (process.env.TEST_DATABASE_URL) process.env.DATABASE_URL = process.env.TEST_DATABASE_URL; else { delete process.env.DATABASE_URL; delete process.env.POSTGRES_URL; }
 const R = require("../modules/review/review"), P = require("../modules/review/report");
 let pass = 0, fail = 0; const ok = (c, m) => { c ? pass++ : fail++; console.log(c ? "  ✓" : "  ✗", m); };
 

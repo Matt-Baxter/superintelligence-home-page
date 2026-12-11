@@ -26,7 +26,11 @@ const letters = (w) => (typeof Intl.Segmenter === "function" ? Array.from(new In
 const initials = (name) => {
   const all = name.trim().split(/\s+/).filter(Boolean), words = all.filter((w) => /^[\p{L}\p{N}]/u.test(w));
   if (!words.length) return all.length ? letters(all[0])[0] : "";
-  return (words.length > 1 ? [words[0], words[words.length - 1]] : words).map((w) => letters(w)[0]).join("").toUpperCase();
+  // Two letters only when both words are in the same direction; a right-to-left word next to a left-to-right one
+  // would show its letters in a confusing order, so the first word's letter stands alone.
+  const rtl = (w) => /^[\u0590-\u08FF\uFB1D-\uFDFF\uFE70-\uFEFF]/.test(w);
+  const pair = words.length > 1 && rtl(words[0]) === rtl(words[words.length - 1]) ? [words[0], words[words.length - 1]] : [words[0]];
+  return pair.map((w) => letters(w)[0]).join("").toUpperCase();
 };
 // Gaps are skipped and a repeated id gets a key of its own.
 const keyed = (list) => {
