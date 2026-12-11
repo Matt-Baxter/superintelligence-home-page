@@ -1,0 +1,8 @@
+{
+  "about": "What each model costs, in US dollars per million tokens, for lib/spend.js. Only prices a person has written here count: a model with no entry has an unknown price and is never called. Update an entry from the provider's own price page and write the date you checked it. Patterns: 'provider:*' covers every model of a provider; 'provider:*:free' covers models whose name ends in ':free'.",
+  "prices": [
+    { "match": "ollama:*", "in": 0, "out": 0, "why": "Runs on your own machine." },
+    { "match": "lmstudio:*", "in": 0, "out": 0, "why": "Runs on your own machine." },
+    { "match": "openrouter:*:free", "in": 0, "out": 0, "why": "OpenRouter's ':free' model variants cost nothing (they are rate-limited per day)." }
+  ]
+}

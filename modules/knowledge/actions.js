@@ -1,0 +1,31 @@
+// Plain-words descriptions of the knowledge layer's routes, for the catalog at /api/admin/meta (REQ-023, REQ-030).
+// The knowledge graph is part of proposed REQ-023 (docs/PLAN_NEXT.md); the tagging RPC serves REQ-005 and REQ-003.
+// Keep each one in step with routes.js: the catalog lists any description whose route has gone as "stale".
+module.exports = [
+  { id: "knowledge.build", method: "POST", path: "/api/admin/knowledge/build", title: "Build the knowledge index", effect: "write",
+    about: "Chunks the newest in-scope stories, tags and embeds only the chunks whose text changed, and rebuilds the graph's co-occurrence and curated edges. Returns how many chunks changed and were kept. Nothing runs on a timer.",
+    undo: "None needed: the index is derived from the stories, so building again redoes it. Edges from reviewed pieces are kept.",
+    params: [{ name: "limit", in: "body", type: "number", about: "How many of the newest stories to index (default 200, at most 2,000).", example: 200 }], req: ["REQ-023"], page: "/m/knowledge" },
+  { id: "knowledge.stats", method: "GET", path: "/api/admin/knowledge/stats", title: "Knowledge index size", effect: "read",
+    about: "How many chunks and edges are stored, and which taggers and embedders are registered.", req: ["REQ-023"], page: "/m/knowledge" },
+  { id: "knowledge.graph", method: "GET", path: "/api/knowledge/graph", title: "Explore the knowledge graph", effect: "read",
+    about: "With a qid, that node's edges, strongest first. Without one, the best-connected nodes by co-occurrence.",
+    params: [{ name: "qid", in: "query", type: "string", about: "A qualified id (namespace:id).", example: "topic:alignment" },
+      { name: "limit", in: "query", type: "number", about: "How many edges or nodes (default 25, at most 60).", example: 25 }], req: ["REQ-023"], page: "/m/knowledge" },
+  { id: "knowledge.chunks", method: "GET", path: "/api/knowledge/chunks", title: "Chunks carrying a tag", effect: "read",
+    about: "Up to 50 story chunks tagged with a qualified id, newest story first, with every tag on each chunk.",
+    params: [{ name: "tag", in: "query", type: "string", required: true, about: "A qualified id.", example: "topic:alignment" }], req: ["REQ-023"], page: "/m/knowledge" },
+  { id: "knowledge.similar", method: "GET", path: "/api/knowledge/similar", title: "Find similar chunks", effect: "read",
+    about: "The 10 chunks closest to your words by cosine similarity over local embeddings (a bounded scan of the newest 2,000 chunks).",
+    params: [{ name: "q", in: "query", type: "string", required: true, about: "Words to search for (up to 300 characters).", example: "recursive self-improvement" }], req: ["REQ-023"], page: "/m/knowledge" },
+  { id: "knowledge.context", method: "GET", path: "/api/knowledge/context.jsonld", title: "JSON-LD context", effect: "read",
+    about: "The JSON-LD 1.1 context generated from schema/types.json, which the graph export points to. Public.", req: ["REQ-023"] },
+  { id: "knowledge.export", method: "GET", path: "/api/knowledge/export.jsonld", title: "Export the graph as JSON-LD", effect: "read",
+    about: "Up to 500 chunks with their tags and the 2,000 strongest edges, as linked data.", req: ["REQ-023"], page: "/m/knowledge" },
+  { id: "knowledge.rpc", method: "POST", path: "/api/knowledge/rpc", title: "Call the tagging service (JSON-RPC)", effect: "read",
+    about: "JSON-RPC 2.0 as described in schema/gen/openrpc.json: knowledge.tag tags a title and summary and decides scope; knowledge.evaluate runs an si-expr rule on data. Send one call or a batch of up to 20; nothing is stored.",
+    params: [{ name: "jsonrpc", in: "body", type: "string", enum: ["2.0"], required: true, about: "Always 2.0." },
+      { name: "method", in: "body", type: "string", enum: ["knowledge.tag", "knowledge.evaluate"], required: true, about: "Which method." },
+      { name: "params", in: "body", type: "json", about: "knowledge.tag: {title, summary, taggers}; knowledge.evaluate: {rule, data}.", example: '{"title":"Sample: a new method improves reasoning (test data)"}' },
+      { name: "id", in: "body", type: "number", about: "Your call's id, echoed in the answer.", example: 1 }], req: ["REQ-003", "REQ-005"] },
+];

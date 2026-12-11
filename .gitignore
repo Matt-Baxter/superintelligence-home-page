@@ -2,5 +2,12 @@ node_modules/
 data/
 *.db
 .env
+dist/
+client/blocks.gen.jsx
+public/m/
+modules/codemap/data/
+out/
+!modules/learn/data/
+__pycache__/
 .env.*
 !.env.example
