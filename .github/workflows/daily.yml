@@ -1,33 +1,38 @@
-# daily-pipeline: one scheduled run, one runner, every stage in order. What runs when, the stage ids and their old
-# names (paper-watch.yml, daily-check.yml, the four Vercel fetch crons) are in docs/SCHEDULE.md, the one place to
-# read; test/pipeline-unit.js checks this file and that page agree.
-# When: 02:41 UTC on weekdays, after arXiv's announcement (about 01:00 UTC) and the Vercel fetch (01:07, within the
-# hour), off the top of the hour (GitHub delays or drops runs at :00). Free on public repositories.
+# daily-pipeline: one runner, every stage in order. It never runs by itself: a person starts it (Actions → Daily
+# pipeline → Run workflow), best on a weekday after arXiv's announcement (about 01:00 UTC) and the Vercel fetch (01:07).
+# Model calls (the panel and the advisor) are predicted first and run only with a confirmed price: the first run prints
+# the predicted calls, tokens and dollars and a code; to run the models, start it again with that code in confirm_code.
+# Without a code it runs everything else, with the rules judge alone (lib/spend.js, lib/prices.json).
+# What runs when, the stage ids and their old names are in docs/SCHEDULE.md; test/pipeline-unit.js checks they agree.
 # Secrets (DATABASE_URL, provider keys) are set by a human; agents don't change GitHub settings. Without DATABASE_URL
-# stage 1 is skipped and the rest use a throwaway database, so only the reports are kept.
-# GitHub runs scheduled workflows from the default branch only, so the schedule starts once this file is on main.
+# stage 1 is skipped and the rest use a throwaway database, so only the reports are kept. Free on public repositories.
 name: Daily pipeline
 on:
-  schedule:
-    - cron: "41 2 * * 1-5"
-  workflow_dispatch: {}
+  workflow_dispatch:
+    inputs:
+      confirm_code:
+        description: "Run the model calls at the price predicted by the last run: paste the SPEND_CONFIRM code it printed. Empty: no model calls."
+        required: false
+        default: ""
   push:
     branches: ["feature/**", "fix/**"]
 permissions:
   contents: read
-# One run at a time: a manual run never overlaps a scheduled one, so the catch-up can't fetch a feed twice at once.
+# One run at a time: two manual runs never overlap, so the catch-up can't fetch a feed twice at once.
 concurrency:
   group: daily-pipeline
   cancel-in-progress: false
 jobs:
   pipeline:
     name: Daily pipeline (stages 1-6)
-    if: github.event_name != 'push'
+    if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     timeout-minutes: 25
     env:
       SITE_PROFILE: extended
       DATABASE_URL: ${{ secrets.DATABASE_URL }}
+      # The price a person confirmed for this run's model calls; empty means none are made.
+      SPEND_CONFIRM: ${{ inputs.confirm_code }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4

@@ -15,8 +15,8 @@
     {
       "key": "scheduled:daily-pipeline",
       "id": "daily-pipeline",
-      "title": "daily-pipeline: fetch catch-up, paper watch, judging quality, advice, check-in and the full check (GitHub Actions, weekdays 02:41 UTC)",
-      "description": "One weekday run after arXiv's announcement and the daily Vercel fetch: stages 1 to 7 in .github/workflows/daily.yml, described in docs/SCHEDULE.md. Replaces paper-watch.yml and daily-check.yml; starts once merged to main.",
+      "title": "daily-pipeline: fetch catch-up, paper watch, judging quality, advice, check-in and the full check (GitHub Actions, run by hand)",
+      "description": "Started by a person (Actions → Daily pipeline → Run workflow): stages 1 to 7 in .github/workflows/daily.yml, described in docs/SCHEDULE.md. Model calls run only with a price a person confirmed (confirm_code). Replaces paper-watch.yml and daily-check.yml.",
       "labels": [
         "scheduled",
         "REQ-001",
@@ -32,7 +32,7 @@
       "key": "scheduled:paper-watch",
       "id": "agent-daily-task",
       "title": "agent-daily-task: paper watch and one paper-to-code toy (scheduled agent task)",
-      "description": "Every day at 5:47 AM Central a scheduled agent task finds new papers, runs scripts/watch.js, builds at most one paper-to-code toy and pushes it to a feature/paper-watch-<date> branch (never main). Review those branches; nothing merges on its own. The GitHub Actions workflow .github/workflows/daily.yml (the daily pipeline) runs the watcher with direct arXiv access once it is merged; after that this task repeats the watching and check-in, so it can be switched off or narrowed to the paper-to-code toy (docs/SCHEDULE.md).",
+      "description": "Switched off: runs only when John starts it. It finds new papers, runs scripts/watch.js, builds at most one paper-to-code toy and pushes it to a feature/paper-watch-<date> branch (never main). Review those branches; nothing merges on its own. Model calls need a confirmed price (docs/SCHEDULE.md).",
       "labels": [
         "agent",
         "scheduled",

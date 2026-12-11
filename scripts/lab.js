@@ -48,6 +48,9 @@ async function main() {
   if (cmd === "explore") {
     const id = args[1]; if (!L.BY_ID[id]) throw new Error(`Unknown example "${id}" (try: node scripts/lab.js list)`);
     const provider = opt("provider"), proposer = provider ? llmProposer(provider, opt("model")) : L.deterministicProposer;
+    // A model proposer makes one call per step: predict and confirm the price first (lib/spend.js).
+    if (provider) { const S = require("../lib/spend");
+      if (!S.confirm(S.plan(`lab explore ${id}`, [{ model: proposer.id, calls: Number(opt("budget", 12)), inTokens: S.tokens(4000, 200), outTokens: 800 }]))) process.exit(0); }
     const res = await L.explore(id, { budget: Number(opt("budget", 12)), target: opt("target"), tunable: (opt("tunable", "") || "").split(",").filter(Boolean), proposer,
       onStep: (h) => console.log(`step ${String(h.step).padStart(2)} ${h.kept ? "kept    " : h.error ? "error   " : "rejected"} ${h.value ?? ""} ${h.error || JSON.stringify(h.params)}`) });
     console.log(`best ${res.metric} = ${res.best.metrics[res.metric]} with ${JSON.stringify(res.best.params)}`);

@@ -36,9 +36,13 @@ async function main() {
   const cases = rows.map((d) => ({ title: d.title, r: JSON.parse(d.result || "{}") })).filter((x) => x.r.panel && x.r.panel.status === "disagreed")
     .map((x) => ({ title: x.title, judges: x.r.panel.judges.map((j) => ({ id: j.id, credibility: j.credibility })), advice: x.r.panel.advice && x.r.panel.advice.advice }));
   const day = new Date().toISOString().slice(0, 10), dir = path.join(__dirname, "..", "out", "advice"); fs.mkdirSync(dir, { recursive: true });
-  const msgs = prompt(checks, cases), advisor = Panel.advisorFromEnv();
+  const msgs = prompt(checks, cases);
+  let advisor = Panel.advisorFromEnv();
+  // One call, predicted and confirmed first (lib/spend.js); without that the prompt is written out for a person instead.
+  if (advisor) { const S = require("../lib/spend"); const chars = msgs.reduce((a, m) => a + m.content.length, 0);
+    if (!S.confirm(S.plan("advisor review", [{ model: `${advisor.id}:${advisor.model}`, calls: 1, inTokens: S.tokens(chars, 50), outTokens: 1500 }]))) advisor = null; }
   let result = { items: [], ruleIdeas: [] }, note = "";
-  if (!advisor) note = `No ADVISOR_MODEL set (for example ${Panel.DEFAULT_ADVISOR}). The prompt below can be pasted into any bigger model; vet its reply the same way.`;
+  if (!advisor) note = process.env.ADVISOR_MODEL ? "The advisor was not called: its price was not confirmed (see the prediction above). The prompt below can be pasted into any bigger model; vet its reply the same way." : `No ADVISOR_MODEL set (for example ${Panel.DEFAULT_ADVISOR}). The prompt below can be pasted into any bigger model; vet its reply the same way.`;
   else { const raw = await advisor.chat(msgs, { temperature: 0, json: true, max_tokens: 1500 }); const m = String(raw).match(/\{[\s\S]*\}/); result = vet(m ? JSON.parse(m[0]) : {}); note = `Advice from ${advisor.id} (${advisor.model}). Proposals only: add an item to bench/review-set.json if you agree.`; }
   const L = [`# Advisor's review, ${day}`, "", note, "", `Failing quality checks: ${checks.filter((c) => !c.ok).length} of ${checks.length}. Disagreements reviewed: ${cases.length}.`, ""];
   if (result.items.length) { L.push("## Proposed benchmark items", ""); for (const x of result.items) L.push(`- **${x.title}** (${x.kind}, ${x.credible ? "credible" : "not credible"}): ${x.why}`); L.push(""); }

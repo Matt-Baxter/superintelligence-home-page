@@ -48,6 +48,9 @@ async function main() {
     process.exit(0);
   }
   const limit = Number(arg("--limit", ITEMS.length)), sleep = Number(arg("--sleep", 0)), items = ITEMS.slice(0, limit);
+  // Real models: predict and confirm the price first (lib/spend.js); stand-ins call nothing and need no confirmation.
+  if (!args.includes("--stand-in")) { const S = require("../lib/spend"), longest = Math.max(0, ...items.map((it) => `${it.title}\n\n${it.text}`.length));
+    if (!S.confirm(S.plan("panel evidence", models.map((m) => ({ model: `${m.id}:${m.model}`, calls: 4 * items.length, inTokens: S.tokens(longest, 700), outTokens: 800 }))))) process.exit(0); }
   const rules = items.map((it) => ({ it, r: R.review(it) }));
   const per = {};
   for (const m of models) {

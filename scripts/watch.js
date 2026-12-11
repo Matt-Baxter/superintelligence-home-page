@@ -57,7 +57,15 @@ async function main() {
   let panelModels = [];
   let advisor = null;
   try { panelModels = Panel.modelsFromEnv(); advisor = Panel.advisorFromEnv(); } catch (e) { console.log(`panel: ${e.message}`); }
-  if (panelModels.length < Panel.LIMITS.minModels) console.log(`panel: ${panelModels.length} model(s) configured; set PANEL_MODELS to two different models (for example ${Panel.DEFAULT_MODELS}) to compare. Until then each review is marked "panel incomplete" and the rules judge stands.`);
+  // Predict and confirm before any model is called (lib/spend.js): four readings per model per new piece, and the
+  // advisor at most once per piece. Without a confirmed price the run goes on without models; the rules judge stands.
+  if (panelModels.length || advisor) {
+    const S = require("../lib/spend"), most = Math.min(entries.length, max), longest = Math.max(0, ...entries.map((e) => `${e.title || ""}\n${e.summary || ""}`.length));
+    const lines = [...panelModels.map((m) => ({ model: `${m.id}:${m.model}`, calls: 4 * most, inTokens: S.tokens(longest, 700), outTokens: 800 })),
+      ...(advisor ? [{ model: `${advisor.id}:${advisor.model}`, calls: most, inTokens: S.tokens(longest, 1200), outTokens: 800 }] : [])];
+    if (!S.confirm(S.plan("paper watch panel", lines))) { panelModels = []; advisor = null; }
+  }
+  if (panelModels.length < Panel.LIMITS.minModels) console.log(`panel: ${panelModels.length} model(s) will run (models run only when PANEL_MODELS is set and the predicted price was confirmed); set PANEL_MODELS to two different models (for example ${Panel.DEFAULT_MODELS}) to compare. Until then each review is marked "panel incomplete" and the rules judge stands.`);
   const rows = []; let stored = 0, already = 0;
   for (const e of entries) {
     // Entries may also be articles or comments (the buzz around a topic): kind, the outlet kind and the publication date.

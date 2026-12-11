@@ -21,25 +21,19 @@ ok((vercel.crons || []).every((c) => atMostDaily(c.schedule)), "every Vercel cro
 const wfDir = path.join(root, ".github", "workflows");
 const workflows = fs.readdirSync(wfDir).filter((f) => /\.ya?ml$/.test(f)).map((f) => ({ f, text: fs.readFileSync(path.join(wfDir, f), "utf8") }));
 const schedules = workflows.flatMap(({ f, text }) => [...text.matchAll(/cron:\s*"([^"]+)"/g)].map((m) => ({ f, cron: m[1] })));
-ok(schedules.length === 1 && schedules[0].f === "daily.yml", `one scheduled workflow, the daily pipeline (${schedules.map((s) => `${s.f}: ${s.cron}`).join("; ")})`);
-ok(schedules.every((s) => atMostDaily(s.cron)), "every scheduled workflow runs at most daily");
-
-// Timing: Vercel's Hobby cron fires anywhere inside its hour; arXiv announces by 01:00 UTC on weekdays.
-const [wm, wh, , , wdow] = schedules[0].cron.split(/\s+/).map(String), [, vh] = fetchCrons[0].schedule.split(/\s+/);
-const pipelineAt = Number(wh) * 60 + Number(wm), vercelWindowEnds = (Number(vh) + 1) * 60;
-ok(pipelineAt >= vercelWindowEnds && pipelineAt >= 60, `the pipeline (${wh}:${wm.padStart(2, "0")} UTC) starts after the Vercel fetch's hour and after arXiv's announcement`);
-ok(Number(wm) !== 0 && Number(fetchCrons[0].schedule.split(/\s+/)[0]) !== 0, "neither schedule sits on the top of the hour, when GitHub delays or drops runs");
-ok(wdow === "1-5", "the pipeline runs Monday to Friday, the days arXiv has new papers");
+ok(schedules.length === 0, `no GitHub workflow runs on a schedule: each one is started by a push or by a person${schedules.length ? ` (scheduled: ${schedules.map((s) => `${s.f}: ${s.cron}`).join("; ")})` : ""}`);
+ok(Number(fetchCrons[0].schedule.split(/\s+/)[0]) !== 0, "the one Vercel fetch avoids the top of the hour");
 
 // ---------- the workflow's shape ----------
 const daily = workflows.find((w) => w.f === "daily.yml").text;
 const job = (name) => { const m = daily.match(new RegExp(`\\n  ${name}:\\n([\\s\\S]*?)(?=\\n  [a-z][\\w-]*:\\n|$)`)); return m ? m[1] : ""; };
 const pipeline = job("pipeline"), check = job("check");
-ok(/if: github\.event_name != 'push'/.test(pipeline) && /push:\s*\n\s*branches/.test(daily), "a push runs the check only: the pipeline (with the database and model keys) never runs for a branch push");
+ok(/if: github\.event_name == 'workflow_dispatch'/.test(pipeline) && /push:\s*\n\s*branches/.test(daily), "only a person starts the pipeline (with the database and model keys); a push runs the check alone");
+ok(/SPEND_CONFIRM: \$\{\{ inputs\.confirm_code \}\}/.test(pipeline) && /confirm_code:[\s\S]*?default: ""/.test(daily), "model calls need the price code a person pastes when starting the run; by default none are made");
 ok(!/secrets\./.test(check) && /secrets\.DATABASE_URL/.test(pipeline), "secrets appear only in the pipeline job, never in the check that runs on pushes");
 const at = (s) => pipeline.indexOf(s);
 ok(at("scripts/harvest.js") > 0 && at("scripts/harvest.js") < at("scripts/watch.js") && at("scripts/watch.js") < at("scripts/quality.js") && at("scripts/quality.js") < at("scripts/advise.js") && at("scripts/advise.js") < at("scripts/checkin.js"), "steps run in order: catch-up fetch, paper watch, quality, advisor, check-in");
-ok(/concurrency:\s*\n\s*group: daily-pipeline\s*\n\s*cancel-in-progress: false/.test(daily), "one run at a time: a manual run waits for a scheduled one instead of overlapping it");
+ok(/concurrency:\s*\n\s*group: daily-pipeline\s*\n\s*cancel-in-progress: false/.test(daily), "one run at a time: a second manual run waits instead of overlapping the first");
 ok(!/pull_request_target|workflow_run|repository_dispatch/.test(daily), "no trigger that runs with secrets on someone else's code");
 ok(/name: "5\. Report \(checkin\)[^\n]*\n\s*if: \$\{\{ !cancelled\(\) \}\}/.test(pipeline), "the check-in runs even when an earlier step fails, so the people rows are never lost");
 ok(/needs: pipeline\s*\n\s*if: \$\{\{ !cancelled\(\) \}\}/.test(check), "the full check runs after the pipeline, and runs even if the pipeline failed or was skipped");
@@ -50,7 +44,7 @@ ok(!workflows.some((w) => ["paper-watch.yml", "daily-check.yml"].includes(w.f)),
 // ---------- labels, ids and aliases: docs/SCHEDULE.md and the configuration agree ----------
 const SCHED = fs.readFileSync(path.join(root, "docs", "SCHEDULE.md"), "utf8");
 const hhmm = (cron) => { const [m, h] = cron.split(/\s+/); return `${h.padStart(2, "0")}:${m.padStart(2, "0")}`; };
-ok(SCHED.includes(`| ${hhmm(fetchCrons[0].schedule)}, within the hour | \`vercel-fetch\``) && SCHED.includes(`| ${hhmm(schedules[0].cron)}, weekdays | \`daily-pipeline\``), "the schedule page shows the same times as vercel.json and the workflow");
+ok(SCHED.includes(`| ${hhmm(fetchCrons[0].schedule)}, within the hour | \`vercel-fetch\``) && SCHED.includes("| by hand | `daily-pipeline`"), "the schedule page shows the Vercel fetch's time and that the pipeline runs by hand");
 const stages = [...daily.matchAll(/name: "(\d)\. (\w+) \(([\w-]+)\)/g)].map((m) => ({ n: m[1], label: m[2], id: m[3] }));
 ok(stages.map((x) => x.n).join("") === "1234567", `the workflow labels its stages 1 to 7 in order (${stages.map((x) => `${x.n}.${x.id}`).join(" ")})`);
 ok(stages.every((x) => SCHED.includes(`| ${x.n}. ${x.label} | \`${x.id}\` |`)), "every stage label and id in the workflow is in the schedule page's stage table, with the same number");
