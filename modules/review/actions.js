@@ -75,5 +75,18 @@ module.exports = [
     params: [{ name: "topic", in: "path", type: "string", about: "A topic id from the ontology.", example: "reasoning" }], req: ["REQ-031"], page: "/m/explainer" },
   { id: "review.map", method: "GET", path: "/api/review/map", title: "The superintelligence map", effect: "read",
     about: "Topics as a map of the field: how many reviews and how much evidence each has, and how they connect in the knowledge graph.",
-    req: ["REQ-031"], page: "/m/map" }
+    req: ["REQ-031"], page: "/m/map" },
+  { id: "review.report", method: "GET", path: "/api/review/docs/:id/report", title: "A review's findings, one by one", effect: "read",
+    about: "Every finding of one saved review as a field: each rigor check (met with its sentence, or not shown), each claim and how it's backed, hype words, the source grade and the rule it came from, every scoring step, guards that fired and forecasts. Plus the failure cases people have marked on it.",
+    params: [{ name: "id", in: "path", type: "number", about: "The review's number.", example: 1 }], req: ["REQ-027", "REQ-029"], page: "/m/view?name=review-extraction" },
+  { id: "review.case", method: "POST", path: "/api/review/docs/:id/cases", title: "Mark a finding wrong", effect: "write",
+    about: "Saves a failure case: which field of the report was wrong, why, and the right value if you know it. The server takes the field's value from the stored review and adds the lesson and a proposed synthetic benchmark item; nothing changes a judging rule.",
+    undo: "No delete route; a failure case is a record of what a person said. A person decides whether its proposed benchmark item is ever added.",
+    params: [{ name: "id", in: "path", type: "number", about: "The review's number.", example: 1 },
+      { name: "field", in: "body", type: "string", required: true, about: "A field id from the review's report.", example: "check:uncertainty" },
+      { name: "reason", in: "body", type: "string", required: true, enum: ["Missed it", "Wrongly credited", "Wrong level", "Wrong source"], about: "What went wrong." },
+      { name: "right", in: "body", type: "string", about: "The right value, if you know it.", example: "Met" }], req: ["REQ-027", "REQ-029"], page: "/m/view?name=review-extraction" },
+  { id: "review.cases", method: "GET", path: "/api/review/cases", title: "Failure cases", effect: "read",
+    about: "The latest 50 failure cases across reviews, each with its lesson, its proposed benchmark item and how often the same mistake has been marked.",
+    req: ["REQ-029"], page: "/m/view?name=review-extraction" }
 ];

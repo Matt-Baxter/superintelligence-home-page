@@ -85,6 +85,46 @@ module.exports = function mountReview(app, { db, auth, admin, wrap, str, bad, no
     return { ...A.stats(rows), unmasked: Number(unmasked.n) };
   }));
 
+  // ---------- the fine-grained report and failure cases (REQ-027, REQ-029) ----------
+  // Every finding as a field with where it came from (report.js). A person can mark one wrong: the server takes the
+  // field's label and value from the stored review (never from the request), adds the lesson for the reason, and a
+  // proposed synthetic benchmark item that a person may later add to bench/review-set.json. Nothing changes a rule.
+  const P = require("./report");
+  // "Seen" = how many different people marked the same check, claim position or rule wrong for the same reason, across
+  // reviews; field ids are stable (a check's id, not its wording), and one person counts once.
+  const caseRow = (c, seen = {}) => ({ id: c.id, docId: c.doc_id, field: c.label, fieldId: c.field, source: c.source, wrong: c.wrong, right: c.fixed || undefined,
+    reason: c.reason, lesson: c.lesson, proposal: c.proposal, seen: seen[`${c.field}|${c.reason}`] || 1, at: c.created_at });
+  const seenCounts = async () => Object.fromEntries((await db.all("SELECT field, reason, COUNT(DISTINCT COALESCE(created_by, -id)) AS n FROM review_cases GROUP BY field, reason")).map((r) => [`${r.field}|${r.reason}`, Number(r.n)]));
+  const reportOf = async (id) => {
+    const r = await db.get("SELECT * FROM review_docs WHERE id = ?", id); if (!r) notFound("That review");
+    let review = {}; try { review = JSON.parse(r.result || "{}"); } catch { review = {}; }
+    return { r, review };
+  };
+  app.get("/api/review/docs/:id/report", auth, wrap(async (req) => {
+    const { r, review } = await reportOf(Number(req.params.id)), seen = await seenCounts();
+    const cases = await db.all("SELECT * FROM review_cases WHERE doc_id = ? ORDER BY id DESC LIMIT 50", r.id);
+    return { doc: { ...brief(r), url: r.url, excerpt: r.excerpt, source: review.source ? { grade: review.source.grade, name: review.source.outlet?.label } : null },
+      fields: P.fieldsFor(review, r), cases: cases.map((c) => caseRow(c, seen)), reasons: P.REASONS.map((x) => x.label) };
+  }));
+  app.post("/api/review/docs/:id/cases", auth, wrap(async (req) => {
+    const { r, review } = await reportOf(Number(req.params.id));
+    const f = P.fieldsFor(review, r).find((x) => x.id === str(req.body?.field, 120)); if (!f) bad("field is the id of one of this review's fields (see its report).");
+    const reason = str(req.body?.reason, 40); if (!P.REASONS.some((x) => x.label === reason)) bad(`reason is one of: ${P.REASONS.map((x) => x.label).join(", ")}.`);
+    // One case per person per finding: marking the same finding again returns the case already saved.
+    const mine = await db.get("SELECT * FROM review_cases WHERE doc_id = ? AND field = ? AND created_by = ?", r.id, f.id, req.user.id);
+    if (mine) return { case: caseRow(mine, await seenCounts()), existing: true };
+    const source = String(review.source?.outlet?.label || "the piece").slice(0, 160), fixed = str(req.body?.right, 200);
+    const lesson = P.lessonFor(reason, f.label, source);
+    const proposal = `Sample: a piece where "${f.label}" was judged "${f.value}" but a person said "${reason.toLowerCase()}"${fixed ? ` (should be "${fixed}")` : ""} (test data). Adopted only by a person, into bench/review-set.json.`;
+    const id = await db.insert("INSERT INTO review_cases (doc_id, field, label, source, wrong, fixed, reason, lesson, proposal, created_by, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+      r.id, f.id, String(f.label).slice(0, 160), source, String(f.value).slice(0, 200), fixed, reason, lesson.slice(0, 300), proposal.slice(0, 600), req.user.id, db.now());
+    return { case: caseRow(await db.get("SELECT * FROM review_cases WHERE id = ?", id), await seenCounts()) };
+  }));
+  app.get("/api/review/cases", auth, wrap(async () => {
+    const seen = await seenCounts();
+    return { cases: (await db.all("SELECT * FROM review_cases ORDER BY id DESC LIMIT 50")).map((c) => caseRow(c, seen)), reasons: P.REASONS };
+  }));
+
   // A person agrees or disagrees with the verdict. Labels are the calibration data for the judges (see /metrics).
   app.post("/api/admin/review/docs/:id/label", auth, admin, wrap(async (req) => {
     const label = str(req.body?.label, 20); if (!["agree", "disagree"].includes(label)) bad("label is agree or disagree.");

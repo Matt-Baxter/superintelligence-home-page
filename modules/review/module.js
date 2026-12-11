@@ -27,6 +27,10 @@ CREATE TABLE IF NOT EXISTS review_blind (id \${ID}, doc_id INTEGER NOT NULL REFE
   user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, credible TEXT NOT NULL, unmasked INTEGER DEFAULT 0, note TEXT DEFAULT '',
   created_at TEXT DEFAULT \${T}, UNIQUE (doc_id, user_id));
 CREATE INDEX IF NOT EXISTS idx_review_blind_user ON review_blind(user_id);
+CREATE TABLE IF NOT EXISTS review_cases (id \${ID}, doc_id INTEGER NOT NULL REFERENCES review_docs(id) ON DELETE CASCADE, field TEXT NOT NULL,
+  label TEXT NOT NULL, source TEXT DEFAULT '', wrong TEXT DEFAULT '', fixed TEXT DEFAULT '', reason TEXT NOT NULL, lesson TEXT NOT NULL,
+  proposal TEXT DEFAULT '', created_by INTEGER REFERENCES users(id) ON DELETE SET NULL, created_at TEXT DEFAULT \${T});
+CREATE INDEX IF NOT EXISTS idx_review_cases_doc ON review_cases(doc_id);
 `);
     // A probability the forecast states (0 to 1), Brier-scored once resolved.
     ctx.point("db.schema").addColumns([["review_events", "probability", "REAL"]]);
@@ -36,6 +40,8 @@ CREATE INDEX IF NOT EXISTS idx_review_blind_user ON review_blind(user_id);
       await db.run("DELETE FROM knowledge_edges WHERE src LIKE 'doc:%' AND src NOT IN (SELECT qid FROM review_docs)");
       await db.run("DELETE FROM review_events WHERE doc_qid NOT IN (SELECT qid FROM review_docs)");
       await db.run("DELETE FROM review_blind WHERE doc_id NOT IN (SELECT id FROM review_docs)");
+      await db.run("DELETE FROM review_cases WHERE doc_id NOT IN (SELECT id FROM review_docs)");
+      await db.run("DELETE FROM review_cases WHERE id NOT IN (SELECT id FROM review_cases ORDER BY id DESC LIMIT 2000)");
       await db.run("DELETE FROM knowledge_edges WHERE src LIKE 'event:%' AND src NOT IN (SELECT qid FROM review_events)");
     });
     // Lab examples and Learn concepts enrich the dossiers and the map when those modules are on; null when they're off.
@@ -50,6 +56,12 @@ CREATE INDEX IF NOT EXISTS idx_review_blind_user ON review_blind(user_id);
       title: "Review desk checks",
       description: "Each guard as an agent over the latest 50 reviews, and what it found: text addressed to the judge, withdrawals, gaming, pieces sent to a person, unbacked frontier claims and name-dropping.",
       build: (deps) => require("./findings-view").build(deps),
+    });
+    // Every finding of the latest reviews, one by one, with where it came from; marking one wrong saves a failure case.
+    ctx.point("ui.views").add("review-extraction", {
+      title: "Review findings, one by one",
+      description: "The latest reviews' findings as fields (checks, claims, hype, source grade, scoring steps, guards, forecasts), each with the sentence or rule it came from; a person can mark one wrong.",
+      build: (deps) => require("./extraction-view").build(deps),
     });
   },
 };

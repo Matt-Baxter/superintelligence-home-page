@@ -1,0 +1,6 @@
+[
+  { "label": "Missed it", "lesson": "Look for \"{field}\" in every sentence of {source}, in other words too, before marking it not shown" },
+  { "label": "Wrongly credited", "lesson": "Credit \"{field}\" only when the sentence itself shows it, not a word that looks like it" },
+  { "label": "Wrong level", "lesson": "Re-read whether the sentence's own numbers back \"{field}\" before rating it" },
+  { "label": "Wrong source", "lesson": "Check how {source} publishes before grading it for \"{field}\"" }
+]
