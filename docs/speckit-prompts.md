@@ -120,3 +120,34 @@ stories that match no superintelligence topic are left out rather than shown as 
 Topic tags should be superintelligence topics, and each story should show which words made it
 relevant.
 ```
+
+## 4. `/speckit-plan` (Build A, Matt) — 2026-11-13
+
+Run by Matt for his own build. John's build (v0) doesn't use Spec Kit.
+
+```text
+Build A (Matt's build) for the Superintelligence Homepage bake-off. All application code lives in
+builds/matt/; nothing outside that folder except Spec Kit files. Stack: Next.js (App Router) with
+TypeScript, deployed on Vercel. Neon Postgres for the database (a separate database from John's
+build). Fetch feeds with a Vercel Cron Job every 30 minutes. Simple username/password sign-in with
+hashed passwords and a session cookie; no third-party auth service. Plain CSS, no UI framework.
+Playwright for acceptance tests, organized by requirement ID, using saved sample feeds. Keep it as
+simple as possible: as few dependencies and moving parts as possible. Stay within free tiers.
+```
+
+## 5. `/speckit-tasks` (Build A, Matt) — 2026-11-13
+
+```text
+Break Build A (Matt's build) into small tasks, each naming the REQ IDs it satisfies. All code goes
+in builds/matt/. Order the work so the app is running by milestone M2 on Nov 18: first project
+setup, the database and the sample feeds; then User Story 1 (the superintelligence feed) and User
+Story 2 (accounts), plus REQ-021 (plain-text feed content), since M2 requires contract tests AT-01
+to AT-09 and AT-15. After that: User Story 3 (votes and saves), User Story 4 (topic filter), then
+REQ-022 and REQ-023 (investment notice and keyboard access). For each user story, write its
+Playwright acceptance tests first, grouped by REQ ID and mapped to the contract's AT numbers, then
+the code that makes them pass. Include a task to check every source's feed URL and swap out any
+that don't work, keeping at least 8 working sources across 5 kinds. Mark the steps only a human
+can do (creating the Neon databases, setting up the Vercel project, adding secrets, deploying) as
+manual tasks for Matt; agents never handle secrets or deploy. Keep tasks small enough to review
+one at a time. Don't add anything the spec doesn't ask for.
+```

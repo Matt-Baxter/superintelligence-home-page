@@ -426,3 +426,5 @@ a.jr-af-finding:hover { background: var(--accent-soft); }
   .jr-exr-main { grid-template-columns: minmax(0, 1fr); }
   .jr-exr-detail { position: static; }
 }
+/* REQ-022: the information-only notice on every page */
+.site-notice { max-width: 1100px; margin: 24px auto 16px; padding: 12px 16px 0; border-top: 1px solid var(--line); color: var(--muted); font-size: 13px; }

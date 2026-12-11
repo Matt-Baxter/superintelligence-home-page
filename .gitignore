@@ -9,3 +9,5 @@ modules/codemap/data/
 out/
 !modules/learn/data/
 __pycache__/
+.env.*
+!.env.example

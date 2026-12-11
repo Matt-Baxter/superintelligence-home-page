@@ -43,6 +43,14 @@ function topbar(user) {
   document.body.prepend(bar);
   const lo = $("#logout"); if (lo) lo.onclick = async () => { await api("/api/logout", { method: "POST" }); location.href = "/"; };
 }
+// REQ-022: every page says the content is for information only and is not investment advice. Pages that load this
+// script get the notice here, signed in or not; the explainer player and the research pages print the same words.
+const NOTICE = "For information only. Nothing on this site is investment advice.";
+function notice() {
+  if (document.querySelector(".site-notice")) return;
+  const f = document.createElement("footer"); f.className = "site-notice"; f.textContent = NOTICE; document.body.append(f);
+}
+if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", notice); else notice();
 function showErr(el, e) { el.textContent = e?.message || String(e); el.className = "err"; }
 function flash(el, msg) { el.textContent = msg; el.className = "ok"; setTimeout(() => { if (el.textContent === msg) el.textContent = ""; }, 2500); }
 async function copy(text, btn) {

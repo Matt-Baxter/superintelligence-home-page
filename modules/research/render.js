@@ -116,6 +116,7 @@ ${desc ? `<meta name="description" content="${esc(desc)}">` : ""}<link rel="styl
 <link rel="alternate" type="application/rss+xml" title="Superintelligence research write-ups" href="${esc(base)}/research/feed.xml">
 <style>
   .rx { max-width: 760px; margin: 0 auto; display: grid; gap: 18px; }
+  .site-notice { max-width: 760px; margin: 24px auto 16px; padding-top: 12px; border-top: 1px solid var(--line, #d9d9d9); color: var(--muted, #646464); font-size: 13px; }
   .rx .flag { justify-self: start; font-size: 12px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; padding: 2px 8px; border: 1px solid var(--fg); border-radius: var(--radius); }
   .rx h1 { font-family: var(--serif); font-weight: 500; font-size: clamp(26px, 5vw, 36px); line-height: 1.15; margin: 0; overflow-wrap: anywhere; }
   .rx .lede { font-size: 17px; line-height: 1.6; margin: 0; }
@@ -144,7 +145,7 @@ ${desc ? `<meta name="description" content="${esc(desc)}">` : ""}<link rel="styl
 <span class="flag">Research preview</span>
 ${body}
 <footer>Judged by rules from the abstract, not by a person and not by a model: a draft to read alongside the paper, not instead of it. Real people appear only as mention counts. <a href="${esc(base)}/research/criteria">How we judge</a> · <a href="${esc(base)}/research/transfer">Outside AI</a> · <a href="${esc(base)}/research/outlets">Track records</a> · <a href="${esc(base)}/research/data.json">Open data</a> · <a href="${esc(base)}/research">All write-ups</a> · <a href="${esc(base)}/research/feed.xml">RSS</a></footer>
-</main></body></html>`;
+</main><footer class="site-notice">For information only. Nothing on this site is investment advice.</footer></body></html>`;
 }
 
 function paperPage(row, base) {

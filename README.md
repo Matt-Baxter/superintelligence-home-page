@@ -8,11 +8,19 @@ The plan both builds follow:
 
 - [Working Agreement](WORKING_AGREEMENT.md): how we'll work together
 - [Contract](CONTRACT.md): what we're building against
+- [Changelog](CHANGELOG.md): project-wide changes and the commits that made them
 - [Agent Log](AGENT_LOG.md): what the agent got wrong and how we caught it (human-written)
 - [Initial spec](specs/001-superintelligence-homepage/spec.md): written with Spec Kit, under the [constitution](.specify/memory/constitution.md) (prompts used: [docs/speckit-prompts.md](docs/speckit-prompts.md))
 - [Spec trace](docs/SPEC_TRACE.md): how this build meets each requirement
 
 **Start here:** [docs/OUR_PARTS.md](docs/OUR_PARTS.md) lists who does what next.
+
+## The two builds
+
+| Build | Who | Folder | Live site |
+|-------|-----|--------|-----------|
+| Build A | Matt (Claude Code) | [`builds/matt/`](builds/matt/) | https://superintelligence-home-page.vercel.app |
+| Build B | John (v0) | `builds/john/` | https://si-homepage-build-b.vercel.app/ |
 
 ## What it does
 
