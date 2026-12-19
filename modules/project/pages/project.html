@@ -41,10 +41,10 @@
   /* board */
   .board { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(170px, 1fr); gap: 10px; padding: 12px 18px; min-height: 100%; align-items: start; overflow-x: auto; }
   .col { background: var(--bg); border-radius: var(--radius); padding: 6px; display: flex; flex-direction: column; gap: 6px; min-height: 120px; }
-  .col.over { outline: 2px dashed var(--accent); }
+  .col { transition: background-color var(--dur-1) var(--ease-out); } .col.dnd-over { background: var(--accent-soft); }
   .col h3 { font-size: 13px; margin: 4px 6px; display: flex; gap: 6px; align-items: center; } .col h3 .n { color: var(--muted); font-weight: 400; }
-  .card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 8px 10px; font-size: 13px; cursor: grab; display: grid; gap: 6px; }
-  .card:hover, .card.sel { border-color: var(--accent); } .card.dragging { opacity: .4; }
+  .card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 8px 10px; font-size: 13px; cursor: grab; display: grid; gap: 6px; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+  .card:hover, .card.sel { border-color: var(--accent); } .card:focus-visible { outline: 2px solid var(--fg); outline-offset: 2px; }
   .card .top { display: flex; gap: 6px; align-items: center; color: var(--muted); font-size: 12px; } .card .top .key { font-family: var(--mono); } .card .top .av { margin-left: auto; }
   .card .bot { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; color: var(--muted); font-size: 12px; }
   /* milestones / activity */
@@ -92,9 +92,11 @@
   .tlgrid { position: relative; background-image: linear-gradient(var(--line) 1px, transparent 1px); background-size: 100% 34px; }
   .tlgrid .we { position: absolute; top: 0; bottom: 0; background: var(--bg); opacity: .6; }
   .tlgrid .today { position: absolute; top: 0; bottom: 0; width: 0; border-left: 2px solid var(--accent); z-index: 1; } .tlgrid .today span { position: absolute; top: -2px; left: -22px; font-size: 10px; background: var(--accent); color: #fff; border-radius: var(--radius); padding: 0 6px; }
-  .tlbar { position: absolute; height: 22px; border-radius: var(--radius); background: var(--surface); border: 1px solid var(--accent); font-size: 12px; display: flex; align-items: center; gap: 6px; padding: 0 8px; overflow: hidden; cursor: grab; z-index: 2; touch-action: none; user-select: none; white-space: nowrap; }
+  .tlbar { position: absolute; height: 22px; border-radius: var(--radius); background: var(--surface); border: 1px solid var(--accent); font-size: 12px; display: flex; align-items: center; gap: 6px; padding: 0 8px; overflow: hidden; cursor: grab; z-index: 2; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; white-space: nowrap; }
   .tlbar .fill { position: absolute; left: 0; top: 0; bottom: 0; background: var(--accent-soft); z-index: -1; } .tlbar .lbl2 { overflow: hidden; text-overflow: ellipsis; } .tlbar .pct { margin-left: auto; color: var(--muted); font-size: 11px; }
   .tlbar .h { position: absolute; top: 0; bottom: 0; width: 7px; cursor: ew-resize; } .tlbar .h.l { left: 0; } .tlbar .h.r { right: 0; }
+  .tlbar:focus-visible { outline: 2px solid var(--fg); outline-offset: 2px; } .tlbar.dragging { cursor: grabbing; box-shadow: var(--shadow-lift); z-index: 3; }
+  body[data-drag="move"], body[data-drag="move"] * { cursor: grabbing !important; } body[data-drag="resize"], body[data-drag="resize"] * { cursor: ew-resize !important; }
   .tlbar.done { opacity: .6; } .tlbar.conflict { border-color: var(--bad); box-shadow: 0 0 0 1px var(--bad); }
   .tlgbar { position: absolute; height: 5px; border-radius: var(--radius); background: var(--line); overflow: hidden; } .tlgbar i { display: block; height: 100%; background: var(--accent); }
   .tlsched { position: absolute; font: inherit; font-size: 11px; padding: 2px 8px; border: 1px dashed var(--muted); border-radius: var(--radius); background: var(--surface); color: var(--muted); cursor: pointer; z-index: 2; }
@@ -150,6 +152,7 @@
 <div id="noaccess" hidden><main><div class="panel"><h1>Project</h1><p>The project workspace is for admins. An admin can make you one on the Admin page.</p></div></main></div>
 <div id="overlay"></div>
 <script src="/js/api.js"></script>
+<script src="/js/drag.js"></script>
 <script>
 /* ---------- state ---------- */
 let M = null, issues = [], view = "active", sel = -1, open = null, filters = { assignee: "", priority: "", label: "", milestone: "", q: "" };
@@ -165,7 +168,7 @@ const PICON = (p) => p === 1 ? '<svg class="ico" viewBox="0 0 14 14" style="colo
   : p === 0 ? '<svg class="ico" viewBox="0 0 14 14" aria-label="No priority" style="color:var(--muted)"><path d="M2 7h2M6 7h2M10 7h2" stroke="currentColor" stroke-width="1.5"/></svg>'
   : `<svg class="ico" viewBox="0 0 14 14" aria-label="${["", "", "High", "Medium", "Low"][p]}">${[0, 1, 2].map((i) => `<rect x="${1 + i * 4.5}" y="${10 - i * 3.5}" width="3" height="${3 + i * 3.5}" rx="1" fill="currentColor" opacity="${i < 5 - p ? 1 : 0.25}"/>`).join("")}</svg>`;
 const HUES = ["#171717", "#3d3d3d", "#5c5c5c", "#7a7a7a", "#2a2a2a", "#4d4d4d"]; // monochrome avatars
-const avatar = (id, name) => id ? `<span class="av" style="--c:${HUES[id % HUES.length]}" title="${esc(name || "")}">${esc((name || "?").split(/\s+/).map((w) => w[0]).join("").slice(0, 2).toUpperCase())}</span>` : '<span class="av none" title="Unassigned"></span>';
+const avatar = (id, name) => id ? `<span class="av" style="--c:${HUES[id % HUES.length]}" title="${esc(name || "")}">${esc(((name || "").match(/\p{L}[\p{L}\p{M}'’-]*/gu) || ["?"]).map((w) => w[0]).join("").slice(0, 2).toUpperCase())}</span>` : '<span class="av none" title="Unassigned"></span>';
 const lblColor = (l) => HUES[[...l].reduce((a, c) => a + c.charCodeAt(0), 0) % HUES.length];
 const label = (l) => `<span class="lbl" style="--c:${lblColor(l)}">${esc(l)}</span>`;
 const today = () => new Date().toLocaleDateString("en-CA");
@@ -233,27 +236,20 @@ function renderList() {
 function renderBoard() {
   const cols = M.statuses.filter((s) => s.id !== "canceled");
   issues = cols.flatMap((s) => issues.filter((i) => i.status === s.id));
-  $("#body").innerHTML = `<div class="board">${cols.map((s) => { const g = issues.filter((i) => i.status === s.id); return `<div class="col" data-status="${s.id}"><h3>${SICON[s.id]} ${s.label} <span class="n">${g.length}</span></h3>${g.map((i) => `<div class="card ${issues.indexOf(i) === sel ? "sel" : ""}" draggable="true" data-n="${i.number}">
+  $("#body").innerHTML = `<p id="dndHint" class="sr-only">Drag, or press Space to pick up, arrow keys to move between places and columns, Space to drop and Escape to put it back. Enter opens it.</p><div class="board">${cols.map((s) => { const g = issues.filter((i) => i.status === s.id); return `<div class="col" data-status="${s.id}" data-label="${esc(s.label)}"><h3>${SICON[s.id]} ${s.label} <span class="n">${g.length}</span></h3>${g.map((i) => `<div class="card ${issues.indexOf(i) === sel ? "sel" : ""}" tabindex="0" role="button" aria-roledescription="draggable issue" aria-describedby="dndHint" aria-label="${i.key} ${esc(i.title)}" data-n="${i.number}">
     <div class="top">${PICON(i.priority)}<span class="key">${i.key}</span>${avatar(i.assignee_id, i.assignee_name)}</div><div>${esc(i.title)}</div>
     ${i.labels.length || i.due_date || i.milestone_name ? `<div class="bot">${i.labels.map(label).join("")}${dueTxt(i.due_date)}</div>` : ""}</div>`).join("")}</div>`; }).join("")}</div>`;
-  $$(".card").forEach((c) => {
-    c.onclick = () => openIssue(c.dataset.n);
-    c.ondragstart = (e) => { e.dataTransfer.setData("text/plain", c.dataset.n); c.classList.add("dragging"); };
-    c.ondragend = () => c.classList.remove("dragging");
-  });
-  $$(".col").forEach((col) => {
-    col.ondragover = (e) => { e.preventDefault(); col.classList.add("over"); };
-    col.ondragleave = () => col.classList.remove("over");
-    col.ondrop = async (e) => {
-      e.preventDefault(); col.classList.remove("over");
-      const n = e.dataTransfer.getData("text/plain"), cards = $$(".card:not(.dragging)", col);
-      const after = cards.find((c) => e.clientY < c.getBoundingClientRect().top + c.offsetHeight / 2);
-      const so = (x) => issues.find((i) => String(i.number) === x?.dataset.n)?.sort_order;
-      const prev = after ? cards[cards.indexOf(after) - 1] : cards[cards.length - 1];
-      const a = so(prev), b = so(after);
+  $$(".card").forEach((c) => (c.onclick = () => openIssue(c.dataset.n)));
+  const so = (el) => issues.find((i) => String(i.number) === el?.dataset.n)?.sort_order;
+  siDrag.sortable($(".board"), {
+    item: ".card", list: ".col",
+    label: (c) => c.getAttribute("aria-label"), where: (col) => col.dataset.label,
+    async onDrop({ card, list, prev, next, by }) {
+      const a = so(prev), b = so(next), n = card.dataset.n;
       const sort_order = a == null && b == null ? 0 : a == null ? b - 1 : b == null ? a + 1 : (a + b) / 2;
-      await update(n, { status: col.dataset.status, sort_order });
-    };
+      await update(n, { status: list.dataset.status, sort_order });
+      if (by === "key") $(`.card[data-n="${n}"]`)?.focus();
+    },
   });
 }
 /* ---------- timeline (dependencies, drag to move or resize, undo) ---------- */
@@ -295,7 +291,7 @@ function renderTimeline(conflicts) {
     const i = r.i;
     if (!i.start_date && !i.due_date) return `<button class="tlsched" type="button" data-sched="${i.number}" style="top:${top}px;left:${x(today)}px">Schedule</button>`;
     const [s0, e0] = span(i), pct = PROGRESS[i.status] ?? 0;
-    return `<div class="tlbar ${i.status === "done" ? "done" : ""} ${conflictNums.has(i.number) ? "conflict" : ""}" data-bar="${i.number}" title="${esc(i.key + " " + i.title)}: ${toIso(s0)} → ${toIso(e0)}" style="top:${top}px;left:${x(s0)}px;width:${Math.max(px, x(e0 + DAY) - x(s0))}px">
+    return `<div class="tlbar ${i.status === "done" ? "done" : ""} ${conflictNums.has(i.number) ? "conflict" : ""}" tabindex="0" role="button" aria-label="${i.key} ${esc(i.title)}, ${toIso(s0)} to ${toIso(e0)}" aria-describedby="tlHint" data-bar="${i.number}" title="${esc(i.key + " " + i.title)}: ${toIso(s0)} → ${toIso(e0)}" style="top:${top}px;left:${x(s0)}px;width:${Math.max(px, x(e0 + DAY) - x(s0))}px">
       <i class="fill" style="width:${pct}%"></i><span class="lbl2">${esc(i.title)}</span><span class="pct">${pct}%</span><b class="h l"></b><b class="h r"></b></div>`;
   }).join("");
   // Dependency arrows: from the blocker's end to the blocked issue's start
@@ -307,7 +303,7 @@ function renderTimeline(conflicts) {
     return `<path class="${bad ? "bad" : ""}" d="M${x1},${y1} H${mid} V${y2} H${x2 - 4}" marker-end="url(#ah${bad ? "b" : ""})"/>`;
   })).join("");
   $("#body").innerHTML = `<div class="tlbar-top"><div class="seg-btns" role="group" aria-label="Zoom">${["day", "week", "month"].map((z) => `<button type="button" data-zoom="${z}" aria-pressed="${TL.zoom === z}">${z[0].toUpperCase() + z.slice(1)}</button>`).join("")}</div><button class="btn" id="tlToday" type="button">Today</button>
-      <span class="small muted">Drag a bar to move it, its ends to change the dates. Add "blocked by" links in an issue.</span></div>
+      <span class="small muted" id="tlHint">Drag a bar to move it, or its ends to change the dates (on a phone, press and hold first). With the keyboard: arrows move it a day, Shift+arrows change the end, Alt+arrows the start. Add "blocked by" links in an issue.</span></div>
     <div class="tl" id="tl"><div class="tlleft"><div class="tlhead"></div>${left}</div>
       <div class="tlright" style="width:${W}px"><div class="tlhead">${months.join("")}${ticks.join("")}</div>
         <div class="tlgrid" style="height:${rows.length * RH}px">${weekendBands}<i class="today" style="left:${x(today) + px / 2}px"><span>Today</span></i>${bars}
@@ -318,28 +314,58 @@ function renderTimeline(conflicts) {
   $("#tlUndo").onclick = async () => { const u = TL.undo.pop(); if (!u) return; await api(`/api/admin/project/issues/${u.n}`, { method: "PUT", body: u.body }); toast(`Undid the change to SI-${u.n}`); await loadMeta(); render(); };
   $$(".tlrow[data-n]").forEach((r) => (r.onclick = () => openIssue(r.dataset.n)));
   $$("[data-sched]").forEach((b) => (b.onclick = async () => { const n = b.dataset.sched, iss = issues.find((z) => String(z.number) === n); TL.undo.push({ n, body: { start_date: iss.start_date || null, due_date: iss.due_date || null } }); await api(`/api/admin/project/issues/${n}`, { method: "PUT", body: { start_date: toIso(today), due_date: toIso(today + 6 * DAY) } }); render(); }));
+  // Move or resize bars with the shared drag (mouse, touch press-and-hold, Escape cancels) or with the keyboard.
+  const save = async (n, ns, ne) => {
+    const iss = issues.find((z) => z.number === n);
+    TL.undo.push({ n, body: { start_date: iss.start_date || null, due_date: iss.due_date || null } });
+    try { await api(`/api/admin/project/issues/${n}`, { method: "PUT", body: { start_date: toIso(Math.min(ns, ne)), due_date: toIso(Math.max(ns, ne)) } }); } catch (err) { TL.undo.pop(); toast(err.message); }
+    await loadMeta(); await render();
+  };
+  // Place a bar with its start shifted ds days and its end de days; it never gets shorter than a day
+  // (fix names the end that gives way). Returns the shifts actually used.
+  const shape = (bar, ds, de, fix = "end") => {
+    const L0 = Number(bar.dataset.l), W0 = Number(bar.dataset.w), D = Math.max(1, Math.round(W0 / px));
+    if (de - ds < 1 - D) { if (fix === "end") de = ds + 1 - D; else ds = de + D - 1; }
+    bar.style.left = `${L0 + ds * px}px`; bar.style.width = `${W0 + (de - ds) * px}px`; return [ds, de];
+  };
+  const datesOf = (bar, ds, de) => { const [s0, e0] = span(issues.find((z) => z.number === Number(bar.dataset.bar))); return [s0 + ds * DAY, e0 + de * DAY]; };
   $$(".tlbar").forEach((bar) => {
-    bar.onpointerdown = (e) => {
-      e.preventDefault(); bar.setPointerCapture(e.pointerId);
-      const n = Number(bar.dataset.bar), iss = issues.find((z) => z.number === n), [s0, e0] = span(iss);
-      const r = bar.getBoundingClientRect(), mode = e.clientX - r.left < 8 ? "start" : r.right - e.clientX < 8 ? "end" : "move";
-      const x0 = e.clientX, L0 = bar.offsetLeft, W0 = bar.offsetWidth; let days = 0;
-      bar.onpointermove = (ev) => {
-        days = Math.round((ev.clientX - x0) / px);
-        if (mode === "move") bar.style.left = `${L0 + days * px}px`;
-        if (mode === "end") bar.style.width = `${Math.max(px, W0 + days * px)}px`;
-        if (mode === "start") { const d = Math.min(days, Math.round((W0 - px) / px)); bar.style.left = `${L0 + d * px}px`; bar.style.width = `${W0 - d * px}px`; }
-      };
-      bar.onpointerup = async () => {
-        bar.onpointermove = bar.onpointerup = null;
-        if (!days) return openIssue(n);
-        const ns = mode === "end" ? s0 : s0 + days * DAY, ne = mode === "start" ? e0 : e0 + days * DAY;
-        TL.undo.push({ n, body: { start_date: iss.start_date || null, due_date: iss.due_date || null } });
-        try { await api(`/api/admin/project/issues/${n}`, { method: "PUT", body: { start_date: toIso(Math.min(ns, ne)), due_date: toIso(Math.max(ns, ne)) } }); } catch (err) { TL.undo.pop(); toast(err.message); }
-        await loadMeta(); render();
-      };
-    };
+    bar.dataset.l = bar.offsetLeft; bar.dataset.w = bar.offsetWidth;
+    bar.onclick = () => openIssue(bar.dataset.bar);
   });
+  let g = null;
+  siDrag.track($(".tlgrid"), ".tlbar", {
+    start(bar, x0) {
+      const r = bar.getBoundingClientRect();
+      g = { bar, x0, sl: $("#tl").scrollLeft, mode: x0 - r.left < 8 ? "start" : r.right - x0 < 8 ? "end" : "move", days: 0 };
+      bar.classList.add("dragging"); document.body.dataset.drag = g.mode === "move" ? "move" : "resize";
+    },
+    move(x) {
+      const days = Math.round((x - g.x0 + $("#tl").scrollLeft - g.sl) / px);
+      const [ds, de] = shape(g.bar, g.mode === "end" ? 0 : days, g.mode === "start" ? 0 : days, g.mode === "start" ? "start" : "end");
+      g.days = g.mode === "start" ? ds : de;
+    },
+    end(dropped) {
+      const { bar, mode, days } = g; g = null; bar.classList.remove("dragging"); delete document.body.dataset.drag;
+      if (!dropped || !days) { shape(bar, 0, 0); if (!dropped) siDrag.say("Put back."); return; }
+      const [ns, ne] = datesOf(bar, mode === "end" ? 0 : days, mode === "start" ? 0 : days);
+      siDrag.say(`SI-${bar.dataset.bar} now runs ${toIso(Math.min(ns, ne))} to ${toIso(Math.max(ns, ne))}.`);
+      save(Number(bar.dataset.bar), ns, ne);
+    },
+  });
+  // Keyboard: arrows move a focused bar a day, Shift+arrows change its end date, Alt+arrows its start date; saved after a pause.
+  $$(".tlbar").forEach((bar) => (bar.onkeydown = (e) => {
+    if (e.key === "Enter") { e.preventDefault(); return openIssue(bar.dataset.bar); }
+    if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
+    e.preventDefault(); e.stopPropagation();
+    const k = (bar._k ??= { ds: 0, de: 0 }), d = e.key === "ArrowLeft" ? -1 : 1;
+    if (!e.altKey) k.de += d; if (!e.shiftKey) k.ds += d;
+    [k.ds, k.de] = shape(bar, k.ds, k.de, e.altKey ? "start" : "end");
+    const [ns, ne] = datesOf(bar, k.ds, k.de);
+    siDrag.say(`${toIso(Math.min(ns, ne))} to ${toIso(Math.max(ns, ne))}`);
+    clearTimeout(bar._t);
+    bar._t = setTimeout(async () => { const n = Number(bar.dataset.bar), moved = k.ds || k.de; bar._k = null; if (!moved) return; await save(n, ns, ne); $(`.tlbar[data-bar="${n}"]`)?.focus(); }, 700);
+  }));
   if (!TL.scrolled) { TL.scrolled = true; $("#tl").scrollLeft = x(today) - 200; }
 }
 

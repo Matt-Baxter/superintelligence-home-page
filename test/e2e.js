@@ -214,6 +214,25 @@ const story = (p, text) => p.locator('#feed .story', { hasText: text });
   await john.click('#tlUndo'); await john.waitForFunction(() => !/starts before/.test(document.querySelector('.tlwarn')?.textContent || ''), null, { timeout: 5000 }).catch(() => {});
   ok(!(await john.textContent('.tlwarn')).includes('starts before') && (await j(john, `/api/admin/project/issues/${tB.number}`)).issue.start_date === dIso(8), 'Undo puts the dates back and clears the warning');
   await john.screenshot({ path: 'shots/timeline.png' });
+  // Keyboard: arrows move a focused bar a day and save after a pause; focus stays on the bar.
+  await john.focus(`.tlbar[data-bar="${tB.number}"]`); await john.keyboard.press('ArrowRight');
+  await john.waitForFunction((n) => document.activeElement?.dataset?.bar === String(n) && !document.querySelector('#tlUndo').disabled, tB.number, { timeout: 5000 }).catch(() => {});
+  ok((await j(john, `/api/admin/project/issues/${tB.number}`)).issue.start_date === dIso(9) && (await john.evaluate(() => document.activeElement?.dataset?.bar)) === String(tB.number), 'the right arrow moves a focused timeline bar a day and keeps focus on it');
+  await john.click('#tlUndo'); await john.waitForTimeout(400);
+  // Board: Space lifts a card, an arrow moves it to the next column, Space drops it; Escape puts a lifted card back.
+  await john.goto(B + '/m/project#/board'); await john.waitForSelector('.col[data-status="todo"] .card');
+  const dndN = await john.getAttribute('.col[data-status="todo"] .card', 'data-n');
+  await john.focus(`.card[data-n="${dndN}"]`); await john.keyboard.press(' '); await john.keyboard.press('ArrowRight'); await john.keyboard.press('Escape');
+  await john.waitForTimeout(100);
+  ok(await john.$(`.col[data-status="todo"] .card[data-n="${dndN}"]`) !== null && /Put back/.test(await john.evaluate(() => document.querySelector('[aria-live]')?.textContent || '')), 'Escape puts a card lifted from the keyboard back where it was, and says so');
+  await john.keyboard.press(' '); await john.keyboard.press('ArrowRight'); await john.keyboard.press(' ');
+  await john.waitForFunction((n) => document.querySelector(`.col[data-status="in_progress"] .card[data-n="${n}"]`) && document.activeElement?.dataset?.n === String(n), dndN, { timeout: 5000 }).catch(() => {});
+  ok((await j(john, `/api/admin/project/issues/${dndN}`)).issue.status === 'in_progress' && (await john.evaluate(() => document.activeElement?.dataset?.n)) === dndN, 'a card moved with Space and an arrow lands in the next column, is saved, and keeps focus');
+  await john.evaluate(() => { scrollTo(0, 0); document.querySelectorAll('#body, .board').forEach((e) => (e.scrollTop = 0)); }); await john.waitForTimeout(100);
+  const dndEl = await john.$(`.card[data-n="${dndN}"]`); const dndBox = await dndEl.boundingBox(); const dndTo = await (await john.$('.col[data-status="todo"]')).boundingBox();
+  await john.mouse.move(dndBox.x + 15, dndBox.y + 10); await john.mouse.down(); await john.mouse.move(dndTo.x + dndTo.width / 2, dndTo.y + 40, { steps: 10 }); await john.mouse.up();
+  await john.waitForTimeout(800);
+  ok((await j(john, `/api/admin/project/issues/${dndN}`)).issue.status === 'todo' && await john.$('.drawer') === null && (await john.$$('.dnd-ghost')).length === 0, 'dragging a card with the mouse moves it back to Todo without opening it');
 
   console.log('Learn: concepts, teardown, studio jobs');
   const lc = await j(matt, '/api/learn/concepts');
