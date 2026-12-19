@@ -500,7 +500,7 @@ function palette() {
 }
 function shortcuts() {
   $("#overlay").innerHTML = `<div class="scrim" id="scrim"></div><div class="modal" role="dialog" aria-label="Keyboard shortcuts"><div class="mi"><b>Keyboard shortcuts</b>
-    ${[["C", "New issue"], ["/", "Search"], ["J / K", "Move down / up"], ["Enter", "Open selected issue"], ["Esc", "Close"], ["⌘K or Ctrl+K", "Command menu (change status, priority, assignee; jump to an issue)"], ["G then B / T / A / M", "Go to Board, Timeline, All issues, My issues"], ["?", "This list"]]
+    ${[["C", "New issue"], ["/", "Search"], ["J / K", "Move down / up"], ["Enter", "Open selected issue"], ["Esc", "Close"], ["⌘K or Ctrl+K", "Command menu (change status, priority, assignee; jump to an issue)"], ["G then B / T / A / M", "Go to Board, Timeline, All issues, My issues"], ["Space, then arrows", "Board: lift the focused card, move it between places and columns; Space drops it, Esc puts it back"], ["← / →", "Timeline: move the focused bar a day (Shift: change the end, Alt: change the start)"], ["?", "This list"]]
       .map(([k, t]) => `<div style="display:flex;gap:10px"><span class="kbd" style="min-width:110px;text-align:center">${k}</span><span>${t}</span></div>`).join("")}</div></div>`;
   $("#scrim").onclick = () => ($("#overlay").innerHTML = "");
 }

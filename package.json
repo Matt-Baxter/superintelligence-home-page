@@ -32,6 +32,7 @@
     "dossier": "node scripts/dossier.js",
     "test:research": "node --no-warnings test/research-feed.js",
     "fix-cases": "node scripts/fix-cases.js",
+    "test:keys": "node test/keyboard.js",
     "checkin": "node scripts/checkin.js",
     "quality": "node scripts/quality.js",
     "advise": "node scripts/advise.js"

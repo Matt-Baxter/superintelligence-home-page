@@ -100,6 +100,15 @@
       "replay": { "type": "inline-fn", "file": "modules/project/pages/project.html", "name": "avatar", "stubs": { "HUES": ["#000"], "esc": "identity" }, "args": [1, "John (sample)"], "contains": ">JS<" }
     },
     {
+      "id": "shortcut-list-missing-drag-keys", "req": "REQ-030", "area": "Project tracker shortcuts", "kind": "code",
+      "symptom": "The ? list of keyboard shortcuts didn't mention the new board and timeline drag keys, so keyboard users couldn't find them.",
+      "cause": "The keys were added to the board and timeline but not to the one place that lists shortcuts.",
+      "fix": "The list names Space-then-arrows for the board and the arrow, Shift and Alt keys for the timeline.",
+      "lesson": "When adding a keyboard command, add it to the page's shortcut list in the same change.",
+      "guard": { "file": "test/fix-cases-unit.js", "check": "replay: shortcut-list-missing-drag-keys" },
+      "replay": { "type": "file.contains", "file": "modules/project/pages/project.html", "text": "[\"Space, then arrows\", \"Board: lift the focused card" }
+    },
+    {
       "id": "injection-false-positive", "req": "REQ-027", "area": "Review desk guards", "kind": "code",
       "symptom": "Papers that study AI reviewers, or quote an instruction, were flagged as prompt injection.",
       "cause": "The injection pattern matched words about reviewers, not text addressed to the reviewer.",
