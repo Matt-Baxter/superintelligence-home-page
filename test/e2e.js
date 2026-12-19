@@ -233,6 +233,9 @@ const story = (p, text) => p.locator('#feed .story', { hasText: text });
   await john.mouse.move(dndBox.x + 15, dndBox.y + 10); await john.mouse.down(); await john.mouse.move(dndTo.x + dndTo.width / 2, dndTo.y + 40, { steps: 10 }); await john.mouse.up();
   await john.waitForTimeout(800);
   ok((await j(john, `/api/admin/project/issues/${dndN}`)).issue.status === 'todo' && await john.$('.drawer') === null && (await john.$$('.dnd-ghost')).length === 0, 'dragging a card with the mouse moves it back to Todo without opening it');
+  const esc0 = await (await john.$(`.card[data-n="${dndN}"]`)).boundingBox();
+  await john.mouse.move(esc0.x + 15, esc0.y + 10); await john.mouse.down(); await john.mouse.move(esc0.x + 15 + 220, esc0.y + 30, { steps: 8 }); await john.keyboard.press('Escape'); await john.mouse.up(); await john.waitForTimeout(400);
+  ok(await john.$('.drawer') === null && (await john.$$('.dnd-ghost')).length === 0 && (await j(john, `/api/admin/project/issues/${dndN}`)).issue.status === 'todo', 'Escape during a mouse drag puts the card back, and letting go afterwards does not open it');
 
   console.log('Learn: concepts, teardown, studio jobs');
   const lc = await j(matt, '/api/learn/concepts');
