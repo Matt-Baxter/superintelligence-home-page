@@ -62,6 +62,15 @@ export default ({ props }) => {
   }, [fields]);
   const counts = useMemo(() => ({ input: fields.filter((f) => f.kind === "input").length, looked: fields.filter((f) => f.kind === "looked").length, missing: fields.filter((f) => f.kind === "missing").length }), [fields]);
 
+  const moveField = (e) => {
+    const step = { ArrowDown: 1, ArrowUp: -1, Home: -Infinity, End: Infinity }[e.key];
+    if (step === undefined || !fields.length) return;
+    e.preventDefault();
+    const i = Math.max(0, fields.findIndex((f) => f.id === fieldId));
+    const next = fields[Math.min(fields.length - 1, Math.max(0, Number.isFinite(step) ? i + step : step < 0 ? 0 : fields.length - 1))];
+    setFieldId(next.id);
+    requestAnimationFrame(() => rootRef.current?.querySelector(`.jr-exr-field[data-id="${CSS.escape(next.id)}"]`)?.focus());
+  };
   const pickDoc = (id) => { if (id === docId) return; setDocId(id); setFieldId(docs.find((d) => d.id === id)?.fields?.[0]?.id || null); };
   const source = field?.kind === "input" ? (doc?.meta || "the document") : field?.from?.source || "";
   const save = async () => {
@@ -115,7 +124,10 @@ export default ({ props }) => {
             </div>
             <Source text={doc.text} quote={field?.kind === "input" ? field.quote : ""} />
           </div>
-          <div className="jr-exr-card jr-exr-fields">
+          {/* One Tab stop for the whole list: arrow keys (and Home/End) move between findings and pick them,
+              so the next Tab goes straight to the picked finding's actions instead of through every finding. */}
+          <div className="jr-exr-card jr-exr-fields" onKeyDown={moveField} aria-describedby={`${uid}-keys`}>
+            <p id={`${uid}-keys`} className="sr-only">Arrow keys move between findings; Tab goes to the picked finding.</p>
             {groups.map(([g, list]) => (
               <div key={g} className="jr-exr-group">
                 <p className="jr-exr-label">{g} <span>{list.length}</span></p>
@@ -124,7 +136,7 @@ export default ({ props }) => {
                     const fk = `${doc.id}:${f.id}`;
                     return (
                       <li key={f.id}>
-                        <button type="button" className="jr-exr-field" aria-pressed={f.id === fieldId} data-kind={flags[fk] ? "wrong" : ok[fk] ? "ok" : f.kind} onClick={() => setFieldId(f.id === fieldId ? null : f.id)}>
+                        <button type="button" className="jr-exr-field" data-id={f.id} tabIndex={f.id === (fieldId ?? fields[0]?.id) ? 0 : -1} aria-pressed={f.id === fieldId} data-kind={flags[fk] ? "wrong" : ok[fk] ? "ok" : f.kind} onClick={() => setFieldId(f.id === fieldId ? null : f.id)}>
                           <span className="jr-exr-dot" aria-hidden="true" />
                           <span className="jr-exr-field-label" dir="auto">{f.label}</span>
                           <span className="jr-exr-field-value" dir="auto">{flags[fk]?.fixed || f.value}</span>

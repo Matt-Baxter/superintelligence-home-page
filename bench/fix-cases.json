@@ -109,6 +109,14 @@
       "replay": { "type": "file.contains", "file": "modules/project/pages/project.html", "text": "[\"Space, then arrows\", \"Board: lift the focused card" }
     },
     {
+      "id": "findings-list-tab-trap", "req": "REQ-027", "area": "Review findings view (ExtractionReview block)", "kind": "code",
+      "symptom": "From the first finding, a keyboard user pressed Tab more than 30 times to reach 'Mark as wrong'; a 40-press test gave up.",
+      "cause": "Every finding was its own Tab stop, and the actions come after the whole list.",
+      "fix": "The list is one Tab stop: arrow keys, Home and End move the pick and the focus, and the next Tab reaches the actions (2 presses).",
+      "lesson": "A long list of choices is one Tab stop with arrow keys inside it, so Tab moves between areas, not items.",
+      "guard": { "file": "test/keyboard.js", "check": "is ${t} Tab presses from the findings list" }
+    },
+    {
       "id": "injection-false-positive", "req": "REQ-027", "area": "Review desk guards", "kind": "code",
       "symptom": "Papers that study AI reviewers, or quote an instruction, were flagged as prompt injection.",
       "cause": "The injection pattern matched words about reviewers, not text addressed to the reviewer.",

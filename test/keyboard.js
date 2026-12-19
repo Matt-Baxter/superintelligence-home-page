@@ -79,7 +79,15 @@ const ring = (p) => p.evaluate(() => { const a = document.activeElement; if (!a 
   await p.focus('.jr-exr-doc >> nth=0'); await p.keyboard.press('Tab'); const t2 = await p.evaluate(() => document.activeElement.className);
   await p.focus('.jr-exr-doc >> nth=1'); await p.keyboard.press('Enter'); await p.waitForTimeout(300);
   R(await p.evaluate(() => document.querySelectorAll('.jr-exr-doc')[1].getAttribute('aria-current') === 'true'), 'Enter switches to another document');
-  await p.focus('.jr-exr-field >> nth=2'); await p.keyboard.press('Enter'); await p.waitForTimeout(250);
+  R(await p.$$eval('.jr-exr-field[tabindex="0"]', (e) => e.length) === 1, 'the findings list is a single Tab stop');
+  await p.focus('.jr-exr-field[tabindex="0"]'); await p.keyboard.press('ArrowDown'); await p.keyboard.press('ArrowDown'); await p.waitForTimeout(200);
+  R(await p.evaluate(() => document.activeElement?.getAttribute('aria-pressed') === 'true' && document.activeElement.dataset.id === document.querySelectorAll('.jr-exr-field')[2].dataset.id), 'arrow keys move the pick and the focus down the findings');
+  await p.keyboard.press('End'); await p.waitForTimeout(150); const endOk = await p.evaluate(() => { const f = [...document.querySelectorAll('.jr-exr-field')]; return document.activeElement === f[f.length - 1]; });
+  await p.keyboard.press('Home'); await p.waitForTimeout(150); R(endOk && await p.evaluate(() => document.activeElement === document.querySelector('.jr-exr-field')), 'End and Home jump to the last and first finding');
+  await p.keyboard.press('ArrowDown'); await p.keyboard.press('ArrowDown'); await p.waitForTimeout(150);
+  { let t = 0, on = false; for (; t < 10 && !on; t++) { await p.keyboard.press('Tab'); on = await p.evaluate(() => /Mark as wrong/.test(document.activeElement?.textContent || '')); }
+    R(on && t <= 3, `"Mark as wrong" is ${t} Tab presses from the findings list`); await p.keyboard.press('Shift+Tab'); }
+  await p.focus('.jr-exr-field[tabindex="0"]'); await p.waitForTimeout(100);
   const label = await p.$eval('.jr-exr-field[aria-pressed="true"]', (e) => e.textContent.trim().slice(0, 40)).catch(() => '');
   R(!!label, `Enter picks a finding (${label})`);
   // Tab to "Mark as wrong"
