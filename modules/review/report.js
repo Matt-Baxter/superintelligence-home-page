@@ -12,6 +12,16 @@ const CHECK_ID = Object.fromEntries(CRITERIA.rigor.checks.map((c) => [c.label, c
 const RUBRIC = { survey: "Survey coverage rule (CRITERIA.survey)", reporting: "Reporting rule for articles (CRITERIA.reporting)" };
 
 const cut = (s, n = 200) => String(s || "").replace(/\s+/g, " ").trim().slice(0, n);
+// A rule keeps only the start of a sentence; show the whole sentence from the piece when it is there,
+// otherwise end the clipped text on a word with an ellipsis, so a quote never stops mid-word.
+const whole = (frag, text, n = 320) => {
+  const f = cut(frag, n); if (!f) return f;
+  if (/[.!?]["')\]]?$/.test(f)) return f;
+  const t = cut(text, 1e6), i = f.length >= 20 ? t.indexOf(f) : -1;
+  if (i >= 0) { const end = t.slice(i + f.length).search(/[.!?](\s|$)/); const s = end >= 0 ? t.slice(i, i + f.length + end + 1) : t.slice(i); if (s.length <= n) return s; }
+  if (i < 0 && !/\w$/.test(f)) return f;
+  const w = f.replace(/\s+\S*$/, ""); return (w || f) + "…";
+};
 
 function fieldsFor(review, doc) {
   review = review && typeof review === "object" ? review : {}; doc = doc && typeof doc === "object" ? doc : {};
@@ -24,7 +34,7 @@ function fieldsFor(review, doc) {
   // A met check rests on a sentence of the piece, except a survey's coverage checks, which a rule counts across it.
   const rubricRule = RUBRIC[review.rubric];
   for (const w of rigor.why || []) {
-    const sentence = cut(w.detail), fromText = !!sentence && sentence !== "survey coverage";
+    const sentence = w.detail === "survey coverage" ? cut(w.detail) : whole(w.detail, doc.text || doc.excerpt), fromText = !!sentence && sentence !== "survey coverage";
     add({ id: `check:${CHECK_ID[w.factor] || w.factor}`, group: "Checks", label: w.factor, type: `check · +${w.points}`, value: `Met, +${w.points}`, points: w.points,
       ...(fromText ? { kind: "input", quote: sentence, ...(rubricRule ? { from: { source: rubricRule, record: `+${w.points}` } } : {}) }
         : { kind: "looked", from: { source: rubricRule || "Rigor checks (CRITERIA.rigor)", record: `met across the piece, +${w.points}` } }) });
@@ -34,7 +44,7 @@ function fieldsFor(review, doc) {
   // 2. Claims: each claim sentence and how well it is backed.
   (review.claims || []).forEach((c, i) => add({ id: `claim:${i + 1}`, group: "Claims", label: `Claim ${i + 1}`, type: `claim · ${c.level}`,
     value: c.level === "backed" ? "Backed in its own sentence" : c.level === "partly backed" ? "Partly backed by a neighbour" : "Nothing backs it",
-    kind: "input", quote: cut(c.sentence), from: c.support && c.support.length ? { source: "Evidence beside it", record: c.support.join(", ") } : undefined }));
+    kind: "input", quote: whole(c.sentence, doc.text || doc.excerpt), from: c.support && c.support.length ? { source: "Evidence beside it", record: c.support.join(", ") } : undefined }));
 
   // 3. Hype: unbacked claims and hype words, each as found.
   const hype = judge("hype");

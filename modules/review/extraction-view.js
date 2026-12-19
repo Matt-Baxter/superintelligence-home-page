@@ -10,10 +10,12 @@ async function build({ db }) {
   const seen = Object.fromEntries((await db.all("SELECT field, reason, COUNT(DISTINCT COALESCE(created_by, -id)) AS n FROM review_cases GROUP BY field, reason")).map((r) => [`${r.field}|${r.reason}`, Number(r.n)]));
   const cases = (await db.all("SELECT * FROM review_cases ORDER BY id DESC LIMIT 40")).map((c) => ({ id: c.id, field: String(c.label).slice(0, 160), source: c.source ? String(c.source).slice(0, 160) : undefined,
     wrong: String(c.wrong || "").slice(0, 240), right: c.fixed ? String(c.fixed).slice(0, 240) : undefined, reason: String(c.reason).slice(0, 60), lesson: String(c.lesson).slice(0, 300), seen: seen[`${c.field}|${c.reason}`] || 1 }));
+  // A tab or "from the text of" name: up to 40 characters, ending on a whole word.
+  const shortTitle = (t) => { t = String(t || "Untitled").replace(/\s+/g, " ").trim(); return t.length <= 40 ? t : t.slice(0, 39).replace(/\s+\S*$/, "") + "…"; };
   const docs = rows.map((r) => {
     const review = parse(r.result), src = review.source;
     return {
-      id: String(r.id), title: String(r.title || "Untitled").slice(0, 300), short: String(r.title || "Untitled").slice(0, 40),
+      id: String(r.id), title: String(r.title || "Untitled").slice(0, 300), short: shortTitle(r.title),
       meta: `${r.kind}, ${r.verdict}, credibility ${r.credibility}${src ? `, source ${src.grade} (${String(src.outlet?.label || "").slice(0, 60)})` : ""}`.slice(0, 160),
       text: String(r.excerpt || "").slice(0, 2000), href: `/m/review#/doc/${r.id}`,
       fields: P.fieldsFor(review, r).slice(0, 120).map((f) => ({ ...f, id: f.id.slice(0, 140), group: f.group.slice(0, 40), label: f.label.slice(0, 160), type: f.type ? f.type.slice(0, 80) : undefined, value: String(f.value).slice(0, 240), quote: f.quote ? f.quote.slice(0, 400) : undefined,
