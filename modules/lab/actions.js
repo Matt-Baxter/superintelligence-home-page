@@ -3,7 +3,7 @@
 const ex = { name: "id", in: "path", type: "string", about: "An example id from modules/lab/examples.json.", example: "goodhart-oversight" };
 const params = { name: "params", in: "body", type: "json", about: "Parameter values by name, {name: number}; more than 12 are refused, non-numbers dropped, each clamped to its range.", example: '{"steps":5}' };
 module.exports = [
-  { id: "lab.examples", method: "GET", path: "/api/lab/examples", title: "List lab examples", effect: "read",
+  { id: "lab.examples", data: { none: "Lists the Lab examples from the code." }, method: "GET", path: "/api/lab/examples", title: "List lab examples", effect: "read",
     about: "Every worked example (idea, our reproduction, our hypothesis) with its verdict. Refuted hypotheses are kept and shown.",
     req: ["REQ-026"], page: "/m/lab" },
   { id: "lab.example", method: "GET", path: "/api/lab/examples/:id", title: "Open one lab example", effect: "read",

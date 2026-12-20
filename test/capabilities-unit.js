@@ -28,6 +28,27 @@ const list = (xs, n = 8) => xs.slice(0, n).join(", ") + (xs.length > n ? ` … +
   const undescribed = api.filter((a) => !a.described).map((a) => `${a.method} ${a.path}`);
   ok(undescribed.length === 0, `every API route the server mounts is described (${c.coverage.described} of ${c.coverage.routes}${undescribed.length ? `; missing: ${list(undescribed)}` : ""})`);
   ok(c.stale.length === 0, `no description points at a route that's gone${c.stale.length ? ` (${list(c.stale.map((s) => s.id))})` : ""}`);
+
+  // ---------- connections: what each action reads and writes ----------
+  const dm = M.dataMap();
+  ok(!dm.missing && dm.tables.length > 20, `the codebase map is built and lists the tables (${dm.tables.length})`);
+  const unknownData = api.filter((a) => a.data.how === "unknown").map((a) => a.id);
+  ok(unknownData.length === 0, `every action says which tables it reads and writes, or why it touches none (${c.coverage.data.traced} traced, ${c.coverage.data.declared} declared, ${c.coverage.data.none} none${unknownData.length ? `; unknown: ${list(unknownData)}` : ""})`);
+  const badTables = api.flatMap((a) => [...a.data.reads, ...a.data.writes].filter((t) => !dm.tables.includes(t)).map((t) => `${a.id}: ${t}`));
+  ok(badTables.length === 0, `every declared table exists${badTables.length ? ` (${list(badTables)})` : ""}`);
+  const wrongNone = api.filter((a) => a.data.how === "none" && dm.routes.get(`${a.method} ${a.path}`)).map((a) => a.id);
+  ok(wrongNone.length === 0, `no action says it touches no table while the code shows it does${wrongNone.length ? ` (${list(wrongNone)})` : ""}`);
+  const readWrites = api.filter((a) => a.effect === "read" && a.data.writes.some((t) => !["sessions", "admin_audit"].includes(t))).map((a) => `${a.id} writes ${a.data.writes.join(", ")}`);
+  ok(readWrites.length === 0, `no read-only action writes data (expired sign-ins and the audit log aside)${readWrites.length ? ` (${list(readWrites)})` : ""}`);
+  const W = (id) => c.actions.find((a) => a.id === id)?.data || { reads: [], writes: [] };
+  if (process.env.SITE_PROFILE === "extended") {
+    ok(W("review.save").writes.includes("review_docs") && W("review.case").writes.includes("review_cases") && W("project.update").writes.includes("project_issues") && W("admin.sources.add").writes.includes("admin_audit"),
+      "traced across files: saving a review writes review_docs (store.js), a failure case review_cases, an issue update project_issues, adding a source the audit log (lib/audit.js)");
+    const save = c.actions.find((a) => a.id === "review.save");
+    ok(save.connects.affects.includes("review.list") && c.actions.find((a) => a.id === "review.list").connects.affectedBy.includes("review.save"), "connections run both ways: saving a review affects the review list, and the list is affected by saving");
+    ok(c.tables.review_docs && c.tables.review_docs.writers.includes("review.save") && c.tables.review_docs.readers.includes("review.list"), "the table index lists each table's readers and writers");
+  }
+  ok(W("stories.submit").writes.includes("stories") && W("auth.login").writes.includes("sessions"), "core routes are traced too: submitting a story writes stories (through harvester.addItem), signing in writes sessions");
   const ids = described.map((a) => a.id), dup = ids.filter((x, i) => ids.indexOf(x) !== i);
   ok(dup.length === 0, `capability ids are unique (${ids.length})${dup.length ? `: ${list(dup)}` : ""}`);
   const thin = described.filter((a) => !a.title || !a.about || !["read", "write"].includes(a.effect)).map((a) => a.id);

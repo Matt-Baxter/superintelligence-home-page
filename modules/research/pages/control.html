@@ -28,6 +28,12 @@
   .aform textarea { min-height: 70px; font-family: var(--mono); font-size: 13px; }
   pre.res { max-height: 320px; overflow: auto; font-size: 12px; background: var(--accent-soft); padding: 10px; border-radius: var(--radius); white-space: pre-wrap; overflow-wrap: anywhere; margin: 8px 0 0; }
   .meta-line { font-size: 13px; color: var(--muted); display: flex; gap: 10px; flex-wrap: wrap; }
+  .adata { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 4px 12px; font-size: 13px; margin: 8px 0 4px; align-items: baseline; }
+  .adata dt { color: var(--muted); } .adata dd { margin: 0; display: flex; flex-wrap: wrap; gap: 4px 6px; align-items: baseline; } .adata dd.links { display: block; line-height: 1.7; }
+  @media (max-width: 600px) { .adata { grid-template-columns: minmax(0, 1fr); gap: 2px; } .adata dd { margin-bottom: 6px; } }
+  .tbl { font: 12px var(--mono); padding: 1px 6px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); color: var(--fg); cursor: pointer; }
+  .tbl.w { border-color: var(--fg); } .tbl:hover { background: var(--accent-soft); }
+  .alink { font-family: var(--mono); font-size: 12px; } details.more { display: inline; } details.more summary { display: inline; cursor: pointer; }
 </style></head>
 <body>
 <main>
@@ -98,6 +104,8 @@ function shown(a) {
   if (a.effect === "read" ? !F.read : !F.write) return false;
   if (!a.described && !F.undesc) return false;
   const q = F.q.trim().toLowerCase();
+  // "table:votes" lists the actions that read or write that table.
+  if (q.startsWith("table:")) { const t = q.slice(6).trim(); return [...(a.data?.reads || []), ...(a.data?.writes || [])].includes(t); }
   return !q || [a.id, a.title, a.about, a.path, a.area, ...(a.req || [])].some((x) => x && String(x).toLowerCase().includes(q));
 }
 function renderActions() {
@@ -105,8 +113,8 @@ function renderActions() {
   for (const a of list) (groups[a.area] = groups[a.area] || []).push(a);
   const order = Object.keys(groups).sort((x, y) => groups[y].filter((a) => a.described).length - groups[x].filter((a) => a.described).length || x.localeCompare(y));
   $("#acts").innerHTML = `
-    <p class="small">${c.routes} API routes, ${c.described} described in plain words, ${c.writes} that change data.${META.stale.length ? ` <b>${META.stale.length} description(s) point at routes that no longer exist:</b> ${META.stale.map((s) => esc(s.id)).join(", ")}.` : ""}</p>
-    <div class="afilter"><input type="search" id="aq" placeholder="Find an action, a route or a REQ" aria-label="Find an action" value="${attr(F.q)}">
+    <p class="small">${c.routes} API routes, ${c.described} described in plain words, ${c.writes} that change data. ${c.data ? `Tables: ${c.data.traced} traced from the code, ${c.data.declared} declared, ${c.data.none} touch none${c.data.unknown ? `, <b>${c.data.unknown} unknown</b>` : ""}${c.data.mapBuilt ? "" : " (the code map isn't built: run npm run build)"}. Search <code>table:votes</code> for everything that touches a table.` : ""}${META.stale.length ? ` <b>${META.stale.length} description(s) point at routes that no longer exist:</b> ${META.stale.map((s) => esc(s.id)).join(", ")}.` : ""}</p>
+    <div class="afilter"><input type="search" id="aq" placeholder="Find an action, a route, a REQ or table:name" aria-label="Find an action" value="${attr(F.q)}">
       <label><input type="checkbox" data-f="read" ${F.read ? "checked" : ""}> Reads</label><label><input type="checkbox" data-f="write" ${F.write ? "checked" : ""}> Writes</label><label><input type="checkbox" data-f="undesc" ${F.undesc ? "checked" : ""}> Not described yet</label></div>
     ${list.length ? order.map((g) => `<div class="agroup"><h3>${esc(g)}</h3>${groups[g].map(row).join("")}</div>`).join("") : '<p class="small muted">Nothing matches. Clear the search or tick more boxes.</p>'}`;
   const q = $("#aq"); q.oninput = () => { F.q = q.value; const pos = q.selectionStart; renderActions(); const n = $("#aq"); n.focus(); n.setSelectionRange(pos, pos); };
@@ -115,6 +123,22 @@ function renderActions() {
 }
 const row = (a) => `<details class="act" id="act-${attr(a.id)}" data-id="${attr(a.id)}"><summary><span class="m">${a.method}</span><span class="p">${esc(a.path)}</span>
   ${a.described ? `<span>${esc(a.title)}</span>` : '<span class="undesc">not described yet</span>'}<span class="eff ${a.effect === "write" ? "w" : ""}">${a.effect === "write" ? "changes data" : "read only"}</span>${a.admin ? '<span class="eff">admin</span>' : ""}</summary></details>`;
+// What an action reads and writes, and the actions it connects to through those tables.
+function dataBlock(a) {
+  const D = a.data; if (!D) return "";
+  const chip = (t, w) => `<button type="button" class="tbl ${w ? "w" : ""}" data-table="${attr(t)}" title="Every action that touches ${attr(t)}">${esc(t)}</button>`;
+  const one = (id) => `<a class="alink" href="#act-${attr(id)}">${esc(id)}</a>`;
+  const links = (ids) => ids.length > 6 ? `${ids.slice(0, 6).map(one).join(", ")} <details class="more"><summary class="small muted">and ${ids.length - 6} more</summary>${ids.slice(6).map(one).join(", ")}</details>` : ids.map(one).join(", ");
+  const how = { traced: "traced from the code", declared: "declared by its module", "traced and declared": "traced from the code, plus declared by its module", unknown: "not known yet" }[D.how] || D.how;
+  if (D.how === "none") return `<dl class="adata"><dt>Data</dt><dd>Touches no table. ${esc(D.note || "")}</dd></dl>`;
+  return `<dl class="adata">
+    ${D.writes.length ? `<dt>Writes</dt><dd>${D.writes.map((t) => chip(t, true)).join("")}</dd>` : ""}
+    ${D.reads.length ? `<dt>Reads</dt><dd>${D.reads.map((t) => chip(t)).join("")}</dd>` : ""}
+    <dt>How known</dt><dd>${esc(how)}${D.note ? `. ${esc(D.note)}` : ""}</dd>
+    ${a.connects && a.connects.affects.length ? `<dt>Changes what these show</dt><dd class="links">${links(a.connects.affects)}</dd>` : ""}
+    ${a.connects && a.connects.affectedBy.length ? `<dt>Changed by</dt><dd class="links">${links(a.connects.affectedBy)}</dd>` : ""}
+  </dl>`;
+}
 function form(d, a) {
   const field = (p) => {
     const id = `f-${a.id}-${p.name}`.replace(/[^\w-]/g, "_"), ph = p.example != null ? ` placeholder="${attr(p.example)}"` : "";
@@ -127,10 +151,12 @@ function form(d, a) {
   d.insertAdjacentHTML("beforeend", `
     <p class="small" style="margin:0 0 6px">${a.described ? esc(a.about) : `Nobody has described this route yet. Its code is in <code>${a.module ? `modules/${esc(a.module)}` : esc(a.area === "admin" ? "server.js" : `server.js or modules/${a.area}`)}</code>; add a description to that module's <code>actions.js</code>.`}</p>
     <div class="meta-line"><span>id <code>${esc(a.id)}</code></span>${a.module ? `<span>module ${esc(a.module)}</span>` : ""}${a.req.length ? `<span>serves ${a.req.map(esc).join(", ")}</span>` : ""}${a.page ? `<span>used on <a href="${attr(a.page)}">${esc(a.page)}</a></span>` : ""}${a.undo ? `<span>undo: ${esc(a.undo)}</span>` : ""}</div>
+    ${dataBlock(a)}
     <div class="aform">${a.params.map(field).join("")}${raw ? `<label>JSON body <span class="hint">optional; read the route's code for its fields</span><textarea data-raw="1" placeholder="{}"></textarea></label>` : ""}
       <div class="acts"><button class="btn ${a.effect === "write" ? "" : "primary"}" type="button" data-run>${a.effect === "write" ? "Run (changes data)" : "Run"}</button>
         <button class="btn" type="button" data-curl>Copy as curl</button><button class="btn" type="button" data-agent>Copy for an agent</button></div>
       <p class="small" data-msg role="status" aria-live="polite"></p></div>`);
+  d.querySelectorAll("[data-table]").forEach((b) => (b.onclick = () => { F.q = `table:${b.dataset.table}`; F.read = F.write = F.undesc = true; renderActions(); $("#aq").focus(); }));
   const msg = d.querySelector("[data-msg]");
   d.querySelector("[data-run]").onclick = (ev) => {
     const b = ev.currentTarget;

@@ -5,13 +5,13 @@ const job = { name: "id", in: "path", type: "number", about: "The job's number."
 const KINDS = ["post", "video", "lean-proof", "explain", "paper-to-code", "dossier", "reverse-engineer"];
 const STATUSES = ["queued", "running", "needs-agent", "done", "failed", "published"];
 module.exports = [
-  { id: "learn.concepts", method: "GET", path: "/api/learn/concepts", title: "The concept map", effect: "read",
+  { id: "learn.concepts", data: { none: "Reads the concept graph from its file." }, method: "GET", path: "/api/learn/concepts", title: "The concept map", effect: "read",
     about: "Every concept in plain words with its level, the kinds of relation between them and the edges of the concept graph.",
     req: ["REQ-023"], page: "/m/learn" },
   { id: "learn.concept", method: "GET", path: "/api/learn/concepts/:id", title: "One concept", effect: "read",
     about: "A concept with its plain words, analogy and links, the concepts to learn first, up to 8 recent stories that mention it, its explainer storyboard and its 3 newest published explainers.",
     params: [concept()], req: ["REQ-023"], page: "/m/learn" },
-  { id: "learn.explainer", method: "GET", path: "/api/learn/explainer/:id", title: "A concept's explainer storyboard", effect: "read",
+  { id: "learn.explainer", data: { none: "Builds the storyboard from the concept file." }, method: "GET", path: "/api/learn/explainer/:id", title: "A concept's explainer storyboard", effect: "read",
     about: "The scenes the explainer player shows for one concept. Public (no sign-in), so explainer links can be shared and recorded.",
     params: [concept()], req: ["REQ-025"], page: "/m/explainer" },
   { id: "learn.story", method: "GET", path: "/api/learn/story/:id", title: "Concepts a story touches", effect: "read",

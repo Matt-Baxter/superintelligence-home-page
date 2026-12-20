@@ -73,34 +73,83 @@ function build() {
     return out;
   };
 
-  // ---- routes (handler-level SQL, plus one level of same-file helper functions) ----
+  // ---- functions across files ----
+  // A route's tables include those of the functions it calls, followed through requires and the services the
+  // kernel hands modules (server.js's own requires: harvester, audit, feeds, tagger…), up to four calls deep.
+  // A function's body runs from its line to the next line indented no deeper (this codebase's style).
+  const srcOf = new Map(codeFiles.map((f) => [f, read(f)]));
+  const resolveReq = (from, spec) => {
+    let t = path.resolve(path.dirname(from), spec);
+    if (!/\.(m?js)$/.test(t)) t = fs.existsSync(t + ".js") ? t + ".js" : path.join(t, "index.js");
+    return srcOf.has(t) ? t : null;
+  };
+  const fnsOf = new Map(), refsOf = new Map();
+  const bodyAt = (src, idx) => {
+    const ls = src.lastIndexOf("\n", idx - 1) + 1, indent = src.slice(ls).match(/^\s*/)[0].length;
+    const lines = src.slice(ls).split("\n"); let out = lines[0];
+    for (const l of lines.slice(1)) { if (l.trim() && l.match(/^\s*/)[0].length <= indent && !/^\s*[})\]]/.test(l)) break; out += "\n" + l; if (l.trim() && l.match(/^\s*/)[0].length <= indent) break; }
+    return out;
+  };
+  for (const [f, src] of srcOf) {
+    const fns = {};
+    for (const m of src.matchAll(/(?:async\s+)?function\s+(\w+)\s*\(|(?:const|let)\s+(\w+)\s*=\s*(?:async\s*)?(?:\([^)]*\)|\w+)\s*=>/g)) {
+      const name = m[1] || m[2]; if (!fns[name]) fns[name] = bodyAt(src, m.index);
+    }
+    // exports.log = (…) => …, module.exports.x = function …, and object methods (name: async (…) => / name(…) {).
+    for (const m of src.matchAll(/(?:^|\n)\s*(?:module\.)?exports\.(\w+)\s*=|(?:^|\n)\s*(?:async\s+)?(\w+)\s*(?::\s*(?:async\s*)?(?:function\b|\([^)]*\)\s*=>)|\([^)]*\)\s*\{)/g)) {
+      const name = m[1] || m[2]; if (!name || fns[name] || /^(if|for|while|switch|catch|function|return)$/.test(name)) continue;
+      fns[name] = bodyAt(src, m.index + (m[0].startsWith("\n") ? 1 : 0));
+    }
+    fnsOf.set(f, fns);
+    const refs = { alias: {}, named: {} };
+    for (const m of src.matchAll(/(?:const|let)\s+(\w+)\s*=\s*require\(\s*["'`](\.{1,2}\/[^"'`]+)["'`]\s*\)/g)) { const t = resolveReq(f, m[2]); if (t) refs.alias[m[1]] = t; }
+    for (const m of src.matchAll(/(?:const|let)\s*\{([^}]+)\}\s*=\s*require\(\s*["'`](\.{1,2}\/[^"'`]+)["'`]\s*\)/g)) {
+      const t = resolveReq(f, m[2]); if (!t) continue;
+      for (const part of m[1].split(",")) { const [a, b] = part.split(":").map((x) => x.trim()); if (a) refs.named[b || a] = [t, a]; }
+    }
+    // const { addItem } = harvester; where harvester came from a require above.
+    for (const m of src.matchAll(/(?:const|let)\s*\{([^}]+)\}\s*=\s*(\w+)\s*;/g)) {
+      const t = refs.alias[m[2]]; if (!t) continue;
+      for (const part of m[1].split(",")) { const [a, b] = part.split(":").map((x) => x.trim()); if (a) refs.named[b || a] = [t, a]; }
+    }
+    refsOf.set(f, refs);
+  }
+  const services = refsOf.get(path.join(ROOT, "server.js")) || { alias: {}, named: {} };
+  const tableMemo = new Map();
+  function tablesDeep(file, body, depth = 0, seen = new Set()) {
+    const t = tablesIn(body);
+    if (depth >= 4) return t;
+    const refs = refsOf.get(file) || { alias: {}, named: {} }, own = fnsOf.get(file) || {};
+    const targets = [];
+    for (const m of body.matchAll(/\b(\w+)\.(\w+)\s*\(/g)) { const tf = refs.alias[m[1]] || services.alias[m[1]]; if (tf) targets.push([tf, m[2]]); }
+    for (const m of body.matchAll(/(?<![.\w])(\w+)\s*\(/g)) {
+      const n = m[1];
+      if (refs.named[n]) targets.push(refs.named[n]); else if (own[n] && !body.startsWith(own[n].slice(0, 60))) targets.push([file, n]); else if (services.named[n]) targets.push(services.named[n]);
+    }
+    for (const [tf, n] of targets) {
+      const key = `${tf}#${n}`; if (seen.has(key)) continue; seen.add(key);
+      const fb = fnsOf.get(tf)?.[n]; if (!fb) continue;
+      const sub = tableMemo.get(key) || tablesDeep(tf, fb, depth + 1, seen); tableMemo.set(key, sub);
+      sub.reads.forEach((x) => t.reads.add(x)); sub.writes.forEach((x) => t.writes.add(x));
+    }
+    return t;
+  }
+
+  // ---- routes ----
   const routeRe = /app\.(get|post|put|delete)\(\s*["'`]([^"'`]+)["'`]/g;
   for (const f of codeFiles) {
-    const src = read(f), r = rel(f);
+    const src = srcOf.get(f), r = rel(f);
     const matches = [...src.matchAll(routeRe)];
-    const ranges = matches.map((m) => [m.index, m.index + balanced(src, m.index, "(", ")").length]);
-    // Helpers: functions defined outside any route handler that run SQL themselves (e.g. storyRows in server.js).
-    const helpers = {};
-    for (const m of src.matchAll(/(?:async\s+)?function\s+(\w+)\s*\(|const\s+(\w+)\s*=\s*(?:async\s*)?\([^)]*\)\s*=>/g)) {
-      if (ranges.some(([a, b]) => m.index > a && m.index < b)) continue;
-      const name = m[1] || m[2];
-      const arrowExpr = !m[1] && !/^\s*\{/.test(src.slice(src.indexOf("=>", m.index) + 2, src.indexOf("=>", m.index) + 6));
-      // Skip the parameter list (it may contain `{ … } = {}` defaults), then take the body.
-      const afterParams = m.index + balanced(src, m.index, "(", ")").length;
-      const h = arrowExpr ? src.slice(m.index, src.indexOf("\n", m.index + 1)) : src.slice(m.index, afterParams) + balanced(src, afterParams);
-      if (/app\.(get|post|put|delete|use)\(/.test(h)) continue; // a wrapper that mounts routes, not a SQL helper
-      if (/\b(SELECT|INSERT|UPDATE|DELETE)\b/.test(h)) helpers[name] = h;
-    }
-    matches.forEach((m, i) => {
+    matches.forEach((m) => {
       const method = m[1].toUpperCase(), p = m[2], id = `route:${method} ${p}`;
       const body = balanced(src, m.index, "(", ")");
-      const guards = { auth: /\bauth\b/.test(body.slice(0, 200)), admin: /\badmin\b/.test(body.slice(0, 200)) };
+      const guards = { auth: /\bauth\b/.test(body.slice(0, 200)), admin: /\badmin\b|\.\.\.A\b/.test(body.slice(0, 200)) };
       node(id, "route", `${method} ${p}`, { file: r, line: lineOf(src, m.index), method, path: p, ...guards, module: r.match(/^modules\/([^/]+)\//)?.[1] || "core" });
       edge(id, `file:${r}`, "defined-in");
-      const t = tablesIn(body);
-      for (const [name, h] of Object.entries(helpers)) if (new RegExp(`\\b${name}\\(`).test(body)) { const ht = tablesIn(h); ht.reads.forEach((x) => t.reads.add(x)); ht.writes.forEach((x) => t.writes.add(x)); }
+      const t = tablesDeep(f, body);
       // A helper given the table name (toggle("votes", …)) writes whichever table it's handed.
-      for (const c of body.matchAll(/\b(\w+)\(\s*["'`](\w+)["'`]/g)) if (helpers[c[1]] && tables.includes(c[2]) && /(INSERT|DELETE|UPDATE)[^`]*\$\{/.test(helpers[c[1]])) t.writes.add(c[2]);
+      const own = fnsOf.get(f) || {};
+      for (const c of body.matchAll(/\b(\w+)\(\s*["'`](\w+)["'`]/g)) if (own[c[1]] && tables.includes(c[2]) && /(INSERT|DELETE|UPDATE)[^`]*\$\{/.test(own[c[1]])) t.writes.add(c[2]);
       t.writes.forEach((x) => edge(id, `table:${x}`, "writes"));
       t.reads.forEach((x) => { if (!t.writes.has(x)) edge(id, `table:${x}`, "reads"); });
     });

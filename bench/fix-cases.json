@@ -117,6 +117,22 @@
       "guard": { "file": "test/keyboard.js", "check": "is ${t} Tab presses from the findings list" }
     },
     {
+      "id": "map-missed-cross-file-sql", "req": "REQ-030", "area": "Codebase map (modules/codemap/scan.js)", "kind": "code",
+      "symptom": "The map linked only 80 of 106 actions to tables: saving a review, a harvest, a retag and submitting a story showed no tables, and adding a source didn't show its audit-log write.",
+      "cause": "The scanner followed only helper functions in the route's own file, so SQL in a required module, a kernel service (harvester, audit), a destructured service or an exports.x function was invisible.",
+      "fix": "The scanner follows calls through requires, destructured requires and services, exports.x and object methods, four calls deep; every action is traced, declared, or says why it touches no table.",
+      "lesson": "Trace data access through the calls a handler makes, not just the handler's own text, and make every untraceable case say so explicitly.",
+      "guard": { "file": "test/capabilities-unit.js", "check": "every action says which tables it reads and writes, or why it touches none" }
+    },
+    {
+      "id": "connections-to-unlisted-pages", "req": "REQ-030", "area": "Control room action list", "kind": "code",
+      "symptom": "An action's connections listed the public /research pages, which aren't in the action list, so those links went nowhere.",
+      "cause": "Connections were built from every route, including server-rendered pages outside /api/.",
+      "fix": "Connections and the table index use API actions only.",
+      "lesson": "Only link to things the page can show.",
+      "guard": { "file": "lib/meta.js", "check": "between API actions (pages served outside /api/ aren't actions)" }
+    },
+    {
       "id": "injection-false-positive", "req": "REQ-027", "area": "Review desk guards", "kind": "code",
       "symptom": "Papers that study AI reviewers, or quote an instruction, were flagged as prompt injection.",
       "cause": "The injection pattern matched words about reviewers, not text addressed to the reviewer.",
