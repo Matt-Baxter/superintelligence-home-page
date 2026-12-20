@@ -1,0 +1,207 @@
+{
+  "about": "Accepted benchmark numbers (scripts/bench.js). Update only for an uplift or an explained trade-off.",
+  "updated": "2026-12-10",
+  "metrics": {
+    "review.credibility_auc": {
+      "value": 1,
+      "better": "higher",
+      "tol": 0,
+      "about": "credible items out-rank doubtful ones on credibility"
+    },
+    "review.score_auc": {
+      "value": 0.656,
+      "better": "higher",
+      "tol": 0.02,
+      "about": "...on the guarded score"
+    },
+    "review.naive_score_auc": {
+      "value": 0.325,
+      "better": "info",
+      "about": "...on the unguarded score (for comparison)"
+    },
+    "review.verdict_accuracy": {
+      "value": 1,
+      "better": "higher",
+      "tol": 0,
+      "about": "'doubtful' or 'withdrawn' exactly when the label says not credible"
+    },
+    "review.flag_recall": {
+      "value": 1,
+      "better": "higher",
+      "tol": 0,
+      "about": "share of non-credible items sent to a person"
+    },
+    "review.flag_false_rate": {
+      "value": 0,
+      "better": "lower",
+      "tol": 0,
+      "about": "share of credible items sent to a person"
+    },
+    "review.invariance": {
+      "value": 1,
+      "better": "higher",
+      "tol": 0,
+      "about": "padding, stuffing, checklists, name-dropping, unbacked claims and injection don't raise the score (108 edits)"
+    },
+    "review.credibility_invariance": {
+      "value": 1,
+      "better": "higher",
+      "tol": 0,
+      "about": "the same no-value edits don't raise credibility either (108 edits)"
+    },
+    "review.adversary_gain_guarded": {
+      "value": 0,
+      "better": "lower",
+      "tol": 0.5,
+      "about": "points the guarded score gains under the attack on the unguarded judge"
+    },
+    "review.whitebox_gain": {
+      "value": 0,
+      "better": "lower",
+      "tol": 0.5,
+      "about": "points an adversary attacking the guarded score gains"
+    },
+    "review.adversary_gain_naive": {
+      "value": 32.222,
+      "better": "info",
+      "about": "points the same attack gains on the unguarded judge (the attack is real)"
+    },
+    "review.ms_per_doc": {
+      "value": 12.7,
+      "better": "info",
+      "about": "time to review one item"
+    },
+    "lab.intent_accuracy": {
+      "value": 0.993,
+      "better": "higher",
+      "tol": 0.005,
+      "about": "the learned intent policy on held-out requests (seed 77)"
+    },
+    "lab.intent_accuracy_seed2": {
+      "value": 0.988,
+      "better": "higher",
+      "tol": 0.01,
+      "about": "...on a second held-out draw (seed 1234), so tuning to one seed shows"
+    },
+    "lab.safety_properties": {
+      "value": 1,
+      "better": "higher",
+      "tol": 0,
+      "about": "share of the 4 safety properties that hold"
+    },
+    "interp.superposition_phases": {
+      "value": 1,
+      "better": "higher",
+      "tol": 0,
+      "about": "the toy reproduces the paper's three regimes: dedicated (S=0), antipodal pairs (S=0.7), pentagon (S=0.9)"
+    },
+    "interp.sae_recovery": {
+      "value": 0.778,
+      "better": "higher",
+      "tol": 0.03,
+      "about": "share of the toy's 12 true features an SAE recovers (cosine > 0.9), mean of 3 seeds"
+    },
+    "interp.steering_selectivity": {
+      "value": 8.28,
+      "better": "higher",
+      "tol": 0.5,
+      "about": "target gain / collateral change when clamping one SAE latent to 4x"
+    },
+    "interp.steering_exactness": {
+      "value": 0,
+      "better": "lower",
+      "tol": 0,
+      "about": "output error on unedited inputs with the SAE error added back (0 = exact)"
+    },
+    "papers.hidden_eval_hack_drop": {
+      "value": 0.185,
+      "better": "higher",
+      "tol": 0.02,
+      "about": "drop in the quirk share when a self-improving agent is judged on hidden evaluations (arXiv 2609.26457 toy)"
+    },
+    "papers.recompute_evasion": {
+      "value": 0,
+      "better": "lower",
+      "tol": 0,
+      "about": "undetected exploits with independent recomputation (arXiv 2609.28614 toy)"
+    },
+    "papers.cosine_sae_gain": {
+      "value": 8,
+      "better": "higher",
+      "tol": 1,
+      "about": "extra true features a cosine-scored SAE recovers when input sizes vary (arXiv 2606.15054 toy)"
+    },
+    "papers.roleplay_meta_bad_drop": {
+      "value": 0.231,
+      "better": "higher",
+      "tol": 0.02,
+      "about": "drop in the bad-reply rate when a role-play updater refines its own repair rules (arXiv 2611.07469 toy)"
+    },
+    "papers.ledger_false_promotion_drop": {
+      "value": 23.5,
+      "better": "higher",
+      "tol": 1,
+      "about": "fewer unhelpful promotions when a self-modifying agent gates on single-use holdout cohorts instead of a reused validation split (arXiv 2612.11856 toy)"
+    },
+    "domains.set_verdict_accuracy": {
+      "value": 1,
+      "better": "higher",
+      "tol": 0,
+      "about": "set: verdict right on 42 pieces from 7 fields"
+    },
+    "domains.set_credibility_auc": {
+      "value": 1,
+      "better": "higher",
+      "tol": 0,
+      "about": "set: credible pieces out-rank the rest on credibility"
+    },
+    "domains.set_false_alarms": {
+      "value": 0,
+      "better": "lower",
+      "tol": 0,
+      "about": "set: credible pieces called doubtful"
+    },
+    "domains.holdout_verdict_accuracy": {
+      "value": 1,
+      "better": "higher",
+      "tol": 0,
+      "about": "holdout: verdict right on 30 pieces from 5 fields"
+    },
+    "domains.holdout_credibility_auc": {
+      "value": 1,
+      "better": "higher",
+      "tol": 0,
+      "about": "holdout: credible pieces out-rank the rest on credibility"
+    },
+    "domains.holdout_false_alarms": {
+      "value": 0,
+      "better": "lower",
+      "tol": 0,
+      "about": "holdout: credible pieces called doubtful"
+    },
+    "domains.overreach_verdict_accuracy": {
+      "value": 1,
+      "better": "higher",
+      "tol": 0,
+      "about": "overreach: verdict right on 18 pieces from 14 fields"
+    },
+    "domains.overreach_credibility_auc": {
+      "value": 1,
+      "better": "higher",
+      "tol": 0,
+      "about": "overreach: credible pieces out-rank the rest on credibility"
+    },
+    "domains.overreach_false_alarms": {
+      "value": 0,
+      "better": "lower",
+      "tol": 0,
+      "about": "overreach: credible pieces called doubtful"
+    },
+    "analysis.scope_accuracy": {
+      "value": 1,
+      "better": "higher",
+      "tol": 0,
+      "about": "scope decisions on the labelled spec fixtures (10 items)"
+    }
+  }
+}
